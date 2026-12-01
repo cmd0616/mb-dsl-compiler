@@ -1,0 +1,132 @@
+// 诊断系统：结构化的编译错误与警告信息
+
+/// 诊断级别。
+#derive(Eq)
+pub enum Severity {
+  Error
+  Warning
+  Info
+}
+
+/// 构造 Error 级别。
+pub fn Severity::error() -> Severity {
+  Error
+}
+
+/// 构造 Warning 级别。
+pub fn Severity::warning() -> Severity {
+  Warning
+}
+
+/// 构造 Info 级别。
+pub fn Severity::info() -> Severity {
+  Info
+}
+
+/// 级别名称。
+pub fn Severity::name(self : Severity) -> String {
+  match self {
+    Error => "error"
+    Warning => "warning"
+    Info => "info"
+  }
+}
+
+/// 单条诊断记录。
+#derive(Eq)
+pub struct Diagnostic {
+  severity : Severity
+  code : String
+  message : String
+  position : Int
+}
+
+/// 创建诊断记录。
+pub fn Diagnostic::new(severity : Severity, code : String, message : String, position : Int) -> Diagnostic {
+  { severity: severity, code: code, message: message, position: position }
+}
+
+/// 判断是否错误级别。
+pub fn Diagnostic::is_error(self : Diagnostic) -> Bool {
+  self.severity == Error
+}
+
+/// 格式化为单行文本。
+pub fn Diagnostic::format(self : Diagnostic) -> String {
+  self.severity.name() + "[" + self.code + "]: " + self.message + " @ pos " + self.position.to_string()
+}
+
+/// 诊断收集器。
+pub struct DiagnosticBag {
+  items : Array[Diagnostic]
+}
+
+/// 创建空收集器。
+pub fn DiagnosticBag::new() -> DiagnosticBag {
+  { items: [] }
+}
+
+/// 添加诊断。
+pub fn DiagnosticBag::add(self : DiagnosticBag, item : Diagnostic) -> Unit {
+  self.items.push(item)
+}
+
+/// 添加错误。
+pub fn DiagnosticBag::error(self : DiagnosticBag, code : String, message : String, position : Int) -> Unit {
+  self.add(Diagnostic::new(Error, code, message, position))
+}
+
+/// 添加警告。
+pub fn DiagnosticBag::warning(self : DiagnosticBag, code : String, message : String, position : Int) -> Unit {
+  self.add(Diagnostic::new(Warning, code, message, position))
+}
+
+/// 诊断数量。
+pub fn DiagnosticBag::len(self : DiagnosticBag) -> Int {
+  self.items.length()
+}
+
+/// 错误数量。
+pub fn DiagnosticBag::error_count(self : DiagnosticBag) -> Int {
+  let mut count = 0
+  for item in self.items {
+    if item.is_error() {
+      count += 1
+    }
+  }
+  count
+}
+
+/// 是否有错误。
+pub fn DiagnosticBag::has_errors(self : DiagnosticBag) -> Bool {
+  self.error_count() > 0
+}
+
+/// 获取第 index 条诊断。
+pub fn DiagnosticBag::at(self : DiagnosticBag, index : Int) -> Diagnostic {
+  if index >= 0 && index < self.items.length() {
+    self.items[index]
+  } else {
+    Diagnostic::new(Info, "OUT_OF_RANGE", "index out of range", -1)
+  }
+}
+
+/// 格式化所有诊断。
+pub fn DiagnosticBag::format_all(self : DiagnosticBag) -> String {
+  let mut out = ""
+  for item in self.items {
+    out = out + item.format() + "\n"
+  }
+  out
+}
+
+/// 从 CheckReport 的错误信息构建诊断包。
+pub fn from_report(report : CheckReport) -> DiagnosticBag {
+  let bag = DiagnosticBag::new()
+  let mut i = 0
+  while i < report.errors.length() {
+    bag.error("E001", report.errors[i], i)
+    i += 1
+  }
+  bag
+}

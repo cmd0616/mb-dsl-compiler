@@ -1,0 +1,131 @@
+// 函数定义与调用：为表达式语言增加自定义函数支持
+
+/// 函数定义：名称 + 参数列表 + 函数体。
+pub struct FunctionDef {
+  name : String
+  params : Array[String]
+  body : Expr
+}
+
+/// 创建函数定义。
+pub fn FunctionDef::new(name : String, params : Array[String], body : Expr) -> FunctionDef {
+  { name: name, params: params, body: body }
+}
+
+/// 参数数量。
+pub fn FunctionDef::arity(self : FunctionDef) -> Int {
+  self.params.length()
+}
+
+/// 函数表：按名称注册与查找函数。
+pub struct FunctionTable {
+  functions : Map[String, FunctionDef]
+}
+
+/// 创建空函数表。
+pub fn FunctionTable::new() -> FunctionTable {
+  { functions: Map([]) }
+}
+
+/// 注册函数。
+pub fn FunctionTable::register(self : FunctionTable, func : FunctionDef) -> Unit {
+  self.functions[func.name] = func
+}
+
+/// 查找函数。
+pub fn FunctionTable::lookup(self : FunctionTable, name : String) -> FunctionDef? {
+  self.functions.get(name)
+}
+
+/// 函数是否存在。
+pub fn FunctionTable::has(self : FunctionTable, name : String) -> Bool {
+  match self.functions.get(name) {
+    Some(_) => true
+    None => false
+  }
+}
+
+/// 函数数量。
+pub fn FunctionTable::count(self : FunctionTable) -> Int {
+  self.functions.length()
+}
+
+/// 校验调用参数数量是否匹配。
+pub fn FunctionTable::validate_call(self : FunctionTable, name : String, arg_count : Int) -> Bool {
+  let func = self.lookup(name)
+  match func {
+    Some(f) => f.arity() == arg_count
+    None => false
+  }
+}
+
+/// 调用记录：函数名与实参列表。
+pub struct CallSite {
+  name : String
+  args : Array[Expr]
+}
+
+/// 创建调用记录。
+pub fn CallSite::new(name : String, args : Array[Expr]) -> CallSite {
+  { name: name, args: args }
+}
+
+/// 调用实参数量。
+pub fn CallSite::arg_count(self : CallSite) -> Int {
+  self.args.length()
+}
+
+/// 递归收集表达式中的所有函数调用名。
+pub fn collect_calls(expr : Expr, result : Array[String]) -> Unit {
+  match expr {
+    Num(_) | BoolLit(_) | Var(_) => ()
+    Binary(_, lhs, rhs) => {
+      collect_calls(lhs, result)
+      collect_calls(rhs, result)
+    }
+    Compare(_, lhs, rhs) => {
+      collect_calls(lhs, result)
+      collect_calls(rhs, result)
+    }
+    If(cond, then_e, else_e) => {
+      collect_calls(cond, result)
+      collect_calls(then_e, result)
+      collect_calls(else_e, result)
+    }
+  }
+}
+
+/// 从语句数组中收集所有函数调用名（去重）。
+pub fn calls_in(stmts : Array[Stmt]) -> Array[String] {
+  let result : Array[String] = []
+  for stmt in stmts {
+    match stmt {
+      Let(_, value) => collect_calls(value, result)
+      ExprStmt(expr) => collect_calls(expr, result)
+    }
+  }
+  let unique : Array[String] = []
+  for name in result {
+    let mut exists = false
+    for u in unique {
+      if u == name {
+        exists = true
+      }
+    }
+    if !exists {
+      unique.push(name)
+    }
+  }
+  unique
+}
+
+/// 函数依赖检查：所有调用是否都有定义。
+pub fn all_defined(stmts : Array[Stmt], table : FunctionTable) -> Bool {
+  let calls = calls_in(stmts)
+  for name in calls {
+    if !table.has(name) {
+      return false
+    }
+  }
+  true
+}

@@ -1,0 +1,157 @@
+// 值类型系统：支持整数、布尔、数组与字符串四种运行时值
+
+/// 运行时值的种类。
+#derive(Eq)
+pub enum ValueKind {
+  IntType
+  BoolType
+  ArrayType
+  StringType
+}
+
+/// 构造整数类型。
+pub fn ValueKind::int_type() -> ValueKind {
+  IntType
+}
+
+/// 构造布尔类型。
+pub fn ValueKind::bool_type() -> ValueKind {
+  BoolType
+}
+
+/// 构造数组类型。
+pub fn ValueKind::array_type() -> ValueKind {
+  ArrayType
+}
+
+/// 构造字符串类型。
+pub fn ValueKind::string_type() -> ValueKind {
+  StringType
+}
+
+/// 值的类型名称。
+pub fn ValueKind::name(self : ValueKind) -> String {
+  match self {
+    IntType => "Int"
+    BoolType => "Bool"
+    ArrayType => "Array"
+    StringType => "String"
+  }
+}
+
+/// 运行时值。
+#derive(Eq)
+pub enum Value {
+  IntVal(Int)
+  BoolVal(Bool)
+  ArrayVal(Array[Value])
+  StringVal(String)
+}
+
+/// 构造整数值。
+pub fn Value::int(n : Int) -> Value {
+  IntVal(n)
+}
+
+/// 构造布尔值。
+pub fn Value::bool(b : Bool) -> Value {
+  BoolVal(b)
+}
+
+/// 构造字符串值。
+pub fn Value::string(s : String) -> Value {
+  StringVal(s)
+}
+
+/// 构造数组值。
+pub fn Value::array(items : Array[Value]) -> Value {
+  ArrayVal(items)
+}
+
+/// 获取值的类型。
+pub fn Value::kind(self : Value) -> ValueKind {
+  match self {
+    IntVal(_) => IntType
+    BoolVal(_) => BoolType
+    ArrayVal(_) => ArrayType
+    StringVal(_) => StringType
+  }
+}
+
+/// 值的字符串表示。
+pub fn Value::to_text(self : Value) -> String {
+  match self {
+    IntVal(n) => n.to_string()
+    BoolVal(b) => b.to_string()
+    StringVal(s) => s
+    ArrayVal(items) => {
+      let mut out = "["
+      let mut i = 0
+      while i < items.length() {
+        if i > 0 {
+          out = out + ", "
+        }
+        out = out + items[i].to_text()
+        i += 1
+      }
+      out = out + "]"
+      out
+    }
+  }
+}
+
+/// 取整数值，非整数返回 0。
+pub fn Value::as_int(self : Value) -> Int {
+  match self {
+    IntVal(n) => n
+    BoolVal(b) => if b { 1 } else { 0 }
+    _ => 0
+  }
+}
+
+/// 取布尔值：整数非零为真，其余按原值。
+pub fn Value::as_bool(self : Value) -> Bool {
+  match self {
+    BoolVal(b) => b
+    IntVal(n) => n != 0
+    StringVal(s) => s.length() > 0
+    ArrayVal(items) => items.length() > 0
+  }
+}
+
+/// 取数组值，非数组返回空数组。
+pub fn Value::as_array(self : Value) -> Array[Value] {
+  match self {
+    ArrayVal(items) => items
+    _ => []
+  }
+}
+
+/// 两值相等比较。
+pub fn Value::equal(a : Value, b : Value) -> Bool {
+  match (a, b) {
+    (IntVal(x), IntVal(y)) => x == y
+    (BoolVal(x), BoolVal(y)) => x == y
+    (StringVal(x), StringVal(y)) => x == y
+    (ArrayVal(xs), ArrayVal(ys)) => {
+      if xs.length() != ys.length() {
+        return false
+      }
+      let mut i = 0
+      let mut ok = true
+      while i < xs.length() {
+        if !Value::equal(xs[i], ys[i]) {
+          ok = false
+        }
+        i += 1
+      }
+      ok
+    }
+    _ => false
+  }
+}
+
+/// 值的类型是否匹配。
+pub fn Value::matches(self : Value, kind : ValueKind) -> Bool {
+  self.kind() == kind
+}

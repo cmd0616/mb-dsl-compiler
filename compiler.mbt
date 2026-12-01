@@ -1,0 +1,156 @@
+// 统一编译入口：把各阶段组合成可配置的编译管线
+
+/// 编译阶段枚举。
+#derive(Eq)
+pub enum CompileStage {
+  Lex
+  Parse
+  Check
+  Optimize
+  Eval
+  Codegen
+}
+
+/// 构造 Lex 阶段。
+pub fn CompileStage::lex() -> CompileStage {
+  Lex
+}
+
+/// 构造 Parse 阶段。
+pub fn CompileStage::parse_stage() -> CompileStage {
+  Parse
+}
+
+/// 构造 Check 阶段。
+pub fn CompileStage::check_stage() -> CompileStage {
+  Check
+}
+
+/// 构造 Optimize 阶段。
+pub fn CompileStage::optimize_stage() -> CompileStage {
+  Optimize
+}
+
+/// 构造 Eval 阶段。
+pub fn CompileStage::eval_stage() -> CompileStage {
+  Eval
+}
+
+/// 构造 Codegen 阶段。
+pub fn CompileStage::codegen_stage() -> CompileStage {
+  Codegen
+}
+
+/// 阶段名称。
+pub fn CompileStage::name(self : CompileStage) -> String {
+  match self {
+    Lex => "lex"
+    Parse => "parse"
+    Check => "check"
+    Optimize => "optimize"
+    Eval => "eval"
+    Codegen => "codegen"
+  }
+}
+
+/// 编译配置。
+pub struct CompileConfig {
+  do_optimize : Bool
+  do_check : Bool
+}
+
+/// 默认编译配置：启用检查与优化。
+pub fn CompileConfig::default() -> CompileConfig {
+  { do_optimize: true, do_check: true }
+}
+
+/// 快速配置：跳过检查与优化。
+pub fn CompileConfig::fast() -> CompileConfig {
+  { do_optimize: false, do_check: false }
+}
+
+/// 只检查不优化。
+pub fn CompileConfig::check_only() -> CompileConfig {
+  { do_optimize: false, do_check: true }
+}
+
+/// 编译结果。
+pub struct CompileResult {
+  value : Value
+  code : String
+  diagnostics : DiagnosticBag
+  optimized : Bool
+}
+
+/// 创建编译结果。
+pub fn CompileResult::new(value : Value, code : String, diagnostics : DiagnosticBag, optimized : Bool) -> CompileResult {
+  { value: value, code: code, diagnostics: diagnostics, optimized: optimized }
+}
+
+/// 编译是否成功（无错误诊断）。
+pub fn CompileResult::success(self : CompileResult) -> Bool {
+  !self.diagnostics.has_errors()
+}
+
+/// 编译源码：完整管线。
+pub fn compile(src : String, config : CompileConfig) -> CompileResult {
+  let diagnostics = DiagnosticBag::new()
+
+  let tokens = tokenize(src)
+  if tokens.length() == 0 {
+    diagnostics.error("E000", "empty source", 0)
+    return CompileResult::new(Value::int(0), "", diagnostics, false)
+  }
+
+  let stmts = parse(src)
+  let report = check(stmts)
+
+  if config.do_check {
+    let bag = from_report(report)
+    let mut i = 0
+    while i < bag.len() {
+      let d = bag.at(i)
+      diagnostics.add(d)
+      i += 1
+    }
+  }
+
+  var final_stmts = stmts
+  var did_optimize = false
+  if config.do_optimize && !diagnostics.has_errors() {
+    let (optimized_stmts, stats) = optimize(stmts)
+    final_stmts = optimized_stmts
+    did_optimize = stats.folded > 0 || stats.simplified > 0
+  }
+
+  let value = eval_value_stmts(final_stmts)
+  let code = generate(final_stmts)
+  CompileResult::new(value, code, diagnostics, did_optimize)
+}
+
+/// 快速求值：只做必要的解析与求值。
+pub fn quick_eval(src : String) -> Value {
+  let config = CompileConfig::fast()
+  let result = compile(src, config)
+  result.value
+}
+
+/// 快速代码生成。
+pub fn quick_codegen(src : String) -> String {
+  let config = CompileConfig::fast()
+  let result = compile(src, config)
+  result.code
+}
+
+/// 完整检查源码，返回诊断包。
+pub fn lint(src : String) -> DiagnosticBag {
+  let stmts = parse(src)
+  from_report(check(stmts))
+}
+
+/// 统计源码复杂度：token 数 + 语句数。
+pub fn source_complexity(src : String) -> Int {
+  let tokens = tokenize(src)
+  let stmts = parse(src)
+  tokens.length() + stmts.length()
+}
