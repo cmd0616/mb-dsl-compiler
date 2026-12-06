@@ -115,8 +115,8 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
     }
   }
 
-  var final_stmts = stmts
-  var did_optimize = false
+  let mut final_stmts = stmts
+  let mut did_optimize = false
   if config.do_optimize && !diagnostics.has_errors() {
     let (optimized_stmts, stats) = optimize(stmts)
     final_stmts = optimized_stmts
