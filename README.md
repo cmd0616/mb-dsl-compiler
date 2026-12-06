@@ -78,4 +78,4 @@ moon test    # 8 tests passed
 
 本项目采用 Apache License, Version 2.0。完整许可证正文见 [LICENSE](LICENSE)。
 
-第三方代码与资源说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。
+版权声明见 [NOTICE](NOTICE)。第三方代码与资源说明见 [THIRD-PARTY.md](THIRD-PARTY.md)。
