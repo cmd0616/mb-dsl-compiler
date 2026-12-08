@@ -92,17 +92,51 @@ pub fn CompileResult::success(self : CompileResult) -> Bool {
   !self.diagnostics.has_errors()
 }
 
+fn has_meaningful_token(tokens : Array[Token]) -> Bool {
+  for token in tokens {
+    if token.kind != Eof || token.text != "" {
+      return true
+    }
+  }
+  false
+}
+
+fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
+  let mut depth = 0
+  let mut i = 0
+  while i < tokens.length() {
+    let token = tokens[i]
+    if token.kind == Eof && token.text != "" {
+      diagnostics.error("E002", "unknown character: " + token.text, i)
+    }
+    if token.kind == LParen {
+      depth += 1
+    } else if token.kind == RParen {
+      if depth == 0 {
+        diagnostics.error("E003", "unmatched parenthesis", i)
+      } else {
+        depth -= 1
+      }
+    }
+    i += 1
+  }
+  if depth > 0 {
+    diagnostics.error("E003", "unclosed parenthesis", tokens.length() - 1)
+  }
+}
+
 /// 编译源码：完整管线。
 pub fn compile(src : String, config : CompileConfig) -> CompileResult {
   let diagnostics = DiagnosticBag::new()
 
   let tokens = tokenize(src)
-  if tokens.length() == 0 {
+  if !has_meaningful_token(tokens) {
     diagnostics.error("E000", "empty source", 0)
     return CompileResult::new(Value::int(0), "", diagnostics, false)
   }
+  validate_tokens(tokens, diagnostics)
 
-  let stmts = parse(src)
+  let stmts = parse_tokens(tokens)
   let report = check(stmts)
 
   if config.do_check {

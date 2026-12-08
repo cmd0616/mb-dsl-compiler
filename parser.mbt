@@ -104,13 +104,21 @@ fn parse_stmt(p : Parser) -> Stmt {
   }
 }
 
-/// 解析源码字符串为语句数组。
-pub fn parse(src : String) -> Array[Stmt] {
-  let p = Parser::new(tokenize(src))
+/// 解析 token 序列为语句数组。
+pub fn parse_tokens(tokens : Array[Token]) -> Array[Stmt] {
+  if tokens.length() == 0 {
+    return []
+  }
+  let p = Parser::new(tokens)
   let stmts : Array[Stmt] = []
   while !p.check(Eof) {
     stmts.push(parse_stmt(p))
     let _ = p.eat(Semicolon)
   }
   stmts
+}
+
+/// 解析源码字符串为语句数组。
+pub fn parse(src : String) -> Array[Stmt] {
+  parse_tokens(tokenize(src))
 }

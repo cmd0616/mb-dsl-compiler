@@ -81,6 +81,11 @@ pub fn DiagnosticBag::warning(self : DiagnosticBag, code : String, message : Str
   self.add(Diagnostic::new(Warning, code, message, position))
 }
 
+/// 添加信息。
+pub fn DiagnosticBag::info(self : DiagnosticBag, code : String, message : String, position : Int) -> Unit {
+  self.add(Diagnostic::new(Info, code, message, position))
+}
+
 /// 诊断数量。
 pub fn DiagnosticBag::len(self : DiagnosticBag) -> Int {
   self.items.length()
@@ -120,12 +125,33 @@ pub fn DiagnosticBag::format_all(self : DiagnosticBag) -> String {
   out
 }
 
-/// 从 CheckReport 的错误信息构建诊断包。
+fn has_prefix(text : String, prefix : String) -> Bool {
+  if text.length() < prefix.length() {
+    return false
+  }
+  let mut i = 0
+  while i < prefix.length() {
+    if text[i] != prefix[i] {
+      return false
+    }
+    i += 1
+  }
+  true
+}
+
+/// 从 CheckReport 的错误信息构建诊断包，并保留检查级别。
 pub fn from_report(report : CheckReport) -> DiagnosticBag {
   let bag = DiagnosticBag::new()
   let mut i = 0
   while i < report.errors.length() {
-    bag.error("E001", report.errors[i], i)
+    let message = report.errors[i]
+    if has_prefix(message, "warning:") {
+      bag.warning("W001", message, i)
+    } else if has_prefix(message, "note:") {
+      bag.info("I001", message, i)
+    } else {
+      bag.error("E001", message, i)
+    }
     i += 1
   }
   bag

@@ -160,3 +160,79 @@ test "统一编译入口：配置与结果" {
   assert_eq(@mb-dsl-compiler.lint("x + 1").has_errors(), true)
   assert_eq(@mb-dsl-compiler.source_complexity("1 + 2") > 0, true)
 }
+
+test "统一编译入口：三个核心场景" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+
+  let arithmetic = @mb-dsl-compiler.compile("1 + 2 * 3", config)
+  assert_eq(arithmetic.success(), true)
+  assert_eq(arithmetic.value.as_int(), 7)
+  assert_eq(arithmetic.code.contains("fn main"), true)
+
+  let binding = @mb-dsl-compiler.compile("let x = 5; x + 1", config)
+  assert_eq(binding.success(), true)
+  assert_eq(binding.value.as_int(), 6)
+
+  let branch = @mb-dsl-compiler.compile("if 1 > 0 then 10 else 20", config)
+  assert_eq(branch.success(), true)
+  assert_eq(branch.value.as_int(), 10)
+}
+
+test "统一编译入口：配置、诊断与优化" {
+  let optimized = @mb-dsl-compiler.compile("let x = 2 + 3; x * 4", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(optimized.success(), true)
+  assert_eq(optimized.value.as_int(), 20)
+  assert_eq(optimized.optimized, true)
+
+  let fast = @mb-dsl-compiler.compile("y + 1", @mb-dsl-compiler.CompileConfig::fast())
+  assert_eq(fast.success(), true)
+  assert_eq(fast.optimized, false)
+
+  let checked = @mb-dsl-compiler.compile("y + 1", @mb-dsl-compiler.CompileConfig::check_only())
+  assert_eq(checked.success(), false)
+  assert_eq(checked.diagnostics.has_errors(), true)
+  assert_eq(checked.optimized, false)
+}
+
+test "parse_tokens：复用 token 序列" {
+  let tokens = @mb-dsl-compiler.tokenize("let x = 1 + 2; x")
+  let stmts = @mb-dsl-compiler.parse_tokens(tokens)
+  assert_eq(stmts.length(), 2)
+  assert_eq(@mb-dsl-compiler.parse_tokens([]).length(), 0)
+}
+
+test "诊断桥接：检查报告保留级别" {
+  let warning_bag = @mb-dsl-compiler.from_report(@mb-dsl-compiler.check(@mb-dsl-compiler.parse("if 1 > 0 then 10 else 20")))
+  assert_eq(warning_bag.has_errors(), false)
+  assert_eq(warning_bag.len() > 0, true)
+  assert_eq(warning_bag.at(0).format().contains("warning"), true)
+
+  let info_bag = @mb-dsl-compiler.from_report(@mb-dsl-compiler.check(@mb-dsl-compiler.parse("10 / 2")))
+  assert_eq(info_bag.has_errors(), false)
+  assert_eq(info_bag.format_all().contains("info"), true)
+
+  let error_bag = @mb-dsl-compiler.from_report(@mb-dsl-compiler.check(@mb-dsl-compiler.parse("x + 1")))
+  assert_eq(error_bag.has_errors(), true)
+}
+
+test "边界输入：空源码与未知字符" {
+  let empty = @mb-dsl-compiler.compile("   ", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(empty.success(), false)
+  assert_eq(empty.diagnostics.format_all().contains("empty source"), true)
+  assert_eq(empty.value.as_int(), 0)
+  assert_eq(empty.code, "")
+
+  let unknown = @mb-dsl-compiler.compile("1 @ 2", @mb-dsl-compiler.CompileConfig::fast())
+  assert_eq(unknown.success(), false)
+  assert_eq(unknown.diagnostics.format_all().contains("unknown character"), true)
+}
+
+test "边界输入：括号不匹配" {
+  let unclosed = @mb-dsl-compiler.compile("(1 + 2", @mb-dsl-compiler.CompileConfig::fast())
+  assert_eq(unclosed.success(), false)
+  assert_eq(unclosed.diagnostics.format_all().contains("unclosed parenthesis"), true)
+
+  let unmatched = @mb-dsl-compiler.compile("1 + 2)", @mb-dsl-compiler.CompileConfig::fast())
+  assert_eq(unmatched.success(), false)
+  assert_eq(unmatched.diagnostics.format_all().contains("unmatched parenthesis"), true)
+}

@@ -10,13 +10,22 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 
 | 模块 | 职责 |
 |---|---|
-| `token` | 词法单元定义：TokenKind 枚举 + Token 结构 |
+| `token` | 词法单元定义：`TokenKind` 枚举与 `Token` 结构 |
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
-| `ast` | 抽象语法树：Expr / Stmt 节点 |
-| `parser` | 递归下降解析：Token 序列 → 语句数组 |
-| `checker` | 静态检查：变量定义检查 + 表达式遍历 |
-| `eval` | 解释器：在环境 Map 上求值 |
-| `codegen` | 代码生成：AST → MoonBit 源码 |
+| `ast` | 抽象语法树：`Expr` / `Stmt` 节点与公开构造入口 |
+| `parser` | 递归下降解析：`parse_tokens()` 消费 Token 序列；`parse(src)` 是包装入口 |
+| `checker` | 静态检查：未定义变量、零字面量与除法提示 |
+| `diagnostic` | 结构化诊断：`Severity` / `Diagnostic` / `DiagnosticBag`，`from_report()` 保留分级 |
+| `value` | 类型化运行时值：`Int` / `Bool` / `Array` / `String` |
+| `eval` | 基于 `Map[String, Int]` 的简单解释器 |
+| `eval_value` | 类型化求值器，`compile()` 的求值后端 |
+| `builtin` | 内置函数表与数学、数组函数派发 |
+| `function` | 函数定义表、调用点与依赖校验 |
+| `optimizer` | 常量折叠、表达式简化与优化统计 |
+| `formatter` | AST → 规范化源码文本 |
+| `visitor` | AST 遍历、统计、变量收集与替换 |
+| `codegen` | 代码生成：AST → MoonBit `fn main()` 源码 |
+| `compiler` | 统一入口 `compile()`、配置、结果与便捷 API |
 
 ## 语言语法
 
@@ -31,6 +40,18 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 ```
 
 ## 使用示例
+
+### 统一编译入口
+
+```moonbit
+let result = compile("let x = 2 + 3", CompileConfig::default())
+let value = result.value.to_text()          // "5"
+let code = result.code                      // MoonBit 源码
+let has_error = result.diagnostics.has_errors()
+let optimized = result.optimized
+```
+
+`compile()` 同时返回求值结果、生成代码、结构化诊断和优化状态；`quick_eval()`、`quick_codegen()`、`lint()` 与 `source_complexity()` 是基于统一管线的便捷入口。
 
 ### 场景一：算术表达式
 
@@ -63,16 +84,22 @@ let code = generate_source("let x = 1 + 2")
 ## 验证
 
 ```powershell
-moon check   # 0 errors
-moon test    # 8 tests passed
+moon check   # 0 errors, 0 warnings
+moon test    # 25 tests passed
 ```
 
 ## 技术深度
 
 1. 递归下降解析，正确处理运算符优先级与括号
 2. 静态检查器追踪变量定义，提前发现未定义变量
-3. 解释器与代码生成器共享同一 AST，展示多后端架构
-4. 工厂函数模式解决 MoonBit 枚举可见性问题
+3. 单一 AST 驱动求值、代码生成、格式化与遍历，展示多后端架构
+4. `compile()` 统一入口同时返回 `Value`、`CompileResult.code`、`DiagnosticBag` 与优化状态
+5. 类型化值系统支持 Int / Bool / Array / String，并由 `eval_value` 作为正式求值后端
+6. 结构化诊断系统区分 Severity、错误码、消息和位置，`from_report()` 保留 Warning / Info / Error 分级
+7. `compile()` 只做一次词法扫描，并通过 `parse_tokens()` 复用 token 序列
+8. token 边界检查覆盖空源码、未知字符与括号不匹配
+9. 常量折叠优化器在 AST 上工作，并通过 `OptimizeStats` 记录优化效果
+10. 工厂函数模式解决 MoonBit 枚举可见性问题
 
 ## License
 
