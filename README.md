@@ -2,6 +2,16 @@
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
+## 快速开始
+
+```bash
+moon check
+moon test
+moon run cmd/main
+```
+
+`cmd/main` 是可运行命令行示例，演示表达式求值与编译输出。
+
 ## 为什么需要它
 
 MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例。本项目提供一个从零实现的编译器前端，展示如何把源码字符串经过完整管线转换为可执行结果或目标代码。
