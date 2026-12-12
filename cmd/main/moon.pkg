@@ -1,0 +1,5 @@
+pkgtype(kind: "executable")
+
+import {
+  "cmd0616/mb-dsl-compiler" @compiler,
+}
