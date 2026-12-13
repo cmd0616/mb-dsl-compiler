@@ -63,11 +63,49 @@ pub fn fold_int(expr : Expr) -> Int? {
   }
 }
 
+/// 保类型常量折叠：算术折叠为 Int，比较折叠为 Bool。
+pub fn fold_typed(expr : Expr) -> Expr? {
+  match expr {
+    Num(_) => Some(expr)
+    BoolLit(_) => Some(expr)
+    Binary(_, _, _) => {
+      match fold_int(expr) {
+        Some(n) => Some(Expr::num(n))
+        None => None
+      }
+    }
+    Compare(op, lhs, rhs) => {
+      let a = fold_int(lhs)
+      let b = fold_int(rhs)
+      match (a, b) {
+        (Some(x), Some(y)) => {
+          if op == ">" {
+            Some(Expr::bool(x > y))
+          } else if op == "<" {
+            Some(Expr::bool(x < y))
+          } else {
+            None
+          }
+        }
+        _ => None
+      }
+    }
+    If(cond, then_e, else_e) => {
+      match fold_typed(cond) {
+        Some(BoolLit(true)) => fold_typed(then_e)
+        Some(BoolLit(false)) => fold_typed(else_e)
+        _ => None
+      }
+    }
+    Var(_) => None
+  }
+}
+
 /// 对表达式做常量折叠，返回优化后的表达式与是否发生变化。
 pub fn optimize_expr(expr : Expr) -> (Expr, Bool) {
-  let folded = fold_int(expr)
+  let folded = fold_typed(expr)
   match folded {
-    Some(n) => (Expr::num(n), true)
+    Some(new_expr) => (new_expr, true)
     None => match expr {
       Binary(op, lhs, rhs) => {
         let (new_lhs, l_changed) = optimize_expr(lhs)

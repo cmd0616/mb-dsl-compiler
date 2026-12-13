@@ -149,29 +149,26 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
     i += 1
   }
   let stmts = parse_result.stmts
-  let report = check(stmts)
+  let source_map = SourceMap::from_source(src)
+  let semantic_report = semantic_check(stmts)
 
   if config.do_check {
-    let bag = from_report(report)
-    let mut i = 0
-    while i < bag.len() {
-      let d = bag.at(i)
-      diagnostics.add(d)
-      i += 1
-    }
+    diagnostics.merge(diagnostics_from_semantic(semantic_report, source_map))
+    diagnostics.merge_non_errors(from_report(check(stmts)))
   }
 
   let mut final_stmts = stmts
   let mut did_optimize = false
   if config.do_optimize && !diagnostics.has_errors() {
-    let (optimized_stmts, stats) = optimize(stmts)
+    let (optimized_stmts, stats) = optimize(final_stmts)
     final_stmts = optimized_stmts
     did_optimize = stats.folded > 0 || stats.simplified > 0
   }
 
-  let value = eval_value_stmts(final_stmts)
+  let eval_outcome = eval_value_stmts_with_diagnostics(final_stmts, source_map)
+  diagnostics.merge(eval_outcome.diagnostics)
   let code = generate(final_stmts)
-  CompileResult::new(value, code, diagnostics, did_optimize)
+  CompileResult::new(eval_outcome.value, code, diagnostics, did_optimize)
 }
 
 /// 快速求值：只做必要的解析与求值。
@@ -192,18 +189,10 @@ pub fn quick_codegen(src : String) -> String {
 pub fn lint(src : String) -> DiagnosticBag {
   let diagnostics = DiagnosticBag::new()
   let parse_result = parse_with_diagnostics(src)
-  let mut i = 0
-  while i < parse_result.diagnostics.len() {
-    diagnostics.add(parse_result.diagnostics.at(i))
-    i += 1
-  }
-  let report = check(parse_result.stmts)
-  let bag = from_report(report)
-  i = 0
-  while i < bag.len() {
-    diagnostics.add(bag.at(i))
-    i += 1
-  }
+  diagnostics.merge(parse_result.diagnostics)
+  let source_map = SourceMap::from_source(src)
+  diagnostics.merge(diagnostics_from_semantic(semantic_check(parse_result.stmts), source_map))
+  diagnostics.merge_non_errors(from_report(check(parse_result.stmts)))
   diagnostics
 }
 

@@ -116,6 +116,34 @@ pub fn DiagnosticBag::at(self : DiagnosticBag, index : Int) -> Diagnostic {
   }
 }
 
+/// 判断是否已有相同诊断。
+pub fn DiagnosticBag::contains(self : DiagnosticBag, item : Diagnostic) -> Bool {
+  for existing in self.items {
+    if existing == item {
+      return true
+    }
+  }
+  false
+}
+
+/// 合并另一个诊断包，跳过完全相同的诊断。
+pub fn DiagnosticBag::merge(self : DiagnosticBag, other : DiagnosticBag) -> Unit {
+  for item in other.items {
+    if !self.contains(item) {
+      self.items.push(item)
+    }
+  }
+}
+
+/// 只合并非错误诊断。
+pub fn DiagnosticBag::merge_non_errors(self : DiagnosticBag, other : DiagnosticBag) -> Unit {
+  for item in other.items {
+    if !item.is_error() && !self.contains(item) {
+      self.items.push(item)
+    }
+  }
+}
+
 /// 格式化所有诊断。
 pub fn DiagnosticBag::format_all(self : DiagnosticBag) -> String {
   let mut out = ""

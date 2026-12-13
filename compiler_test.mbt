@@ -185,7 +185,8 @@ test "统一编译入口：配置、诊断与优化" {
   assert_eq(optimized.optimized, true)
 
   let fast = @mb-dsl-compiler.compile("y + 1", @mb-dsl-compiler.CompileConfig::fast())
-  assert_eq(fast.success(), true)
+  assert_eq(fast.success(), false)
+  assert_eq(fast.diagnostics.format_all().contains("E001"), true)
   assert_eq(fast.optimized, false)
 
   let checked = @mb-dsl-compiler.compile("y + 1", @mb-dsl-compiler.CompileConfig::check_only())

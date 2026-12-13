@@ -36,7 +36,17 @@ pub fn Expr::binary(op : String, lhs : Expr, rhs : Expr) -> Expr {
   Binary(op, lhs, rhs)
 }
 
+/// 构造比较表达式。
+pub fn Expr::if_expr(cond : Expr, then_e : Expr, else_e : Expr) -> Expr {
+  If(cond, then_e, else_e)
+}
+
 /// 构造 let 语句。
 pub fn Stmt::let_(name : String, value : Expr) -> Stmt {
   Let(name, value)
+}
+
+/// 构造表达式语句。
+pub fn Stmt::expr_stmt(expr : Expr) -> Stmt {
+  ExprStmt(expr)
 }
