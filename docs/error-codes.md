@@ -1,0 +1,72 @@
+# 诊断码目录
+
+诊断码是 `mb-dsl-compiler` 对外稳定契约的一部分。调用方应优先按码判断，而不是按消息文本判断。
+
+## 错误码
+
+| Code | 名称 | 级别 | 含义 | 处理建议 |
+|---|---|---|---|---|
+| `E000` | `EMPTY_SOURCE` | Error | 源码没有有效 token | 检查输入是否为空 |
+| `E001` | `UNDEFINED_VARIABLE` | Error | 使用未定义变量 | 在使用前添加 `let` 绑定 |
+| `E002` | `UNKNOWN_CHARACTER` | Error | 出现语言不支持的字符 | 检查非法字符或添加语法支持 |
+| `E003` | `UNMATCHED_PARENTHESIS` | Error | 括号不匹配 | 检查 `(` 与 `)` 是否成对 |
+| `E999` | `INTERNAL` | Error | 未分类诊断 | 通常表示实现缺陷 |
+
+## 警告码
+
+| Code | 名称 | 级别 | 含义 | 处理建议 |
+|---|---|---|---|---|
+| `W001` | `ZERO_LITERAL` | Warning | 出现零字面量 | 确认是否是有意使用 |
+
+## 信息码
+
+| Code | 名称 | 级别 | 含义 | 处理建议 |
+|---|---|---|---|---|
+| `I001` | `DIVISION_OPERATION` | Info | 使用除法运算 | 确认除数不为零 |
+
+## CLI 码
+
+| Code | 含义 | 退出码 |
+|---|---|---:|
+| `ECLI` | 命令行参数错误 | 2 |
+
+## 渲染格式
+
+文本格式：
+
+```text
+E001 error: undefined variable: x @ pos 8
+```
+
+源码上下文格式：
+
+```text
+E001 error: undefined variable: x
+  --> 1:9
+   |
+ 1 | let y = 1; x
+   |         ^
+```
+
+JSON 风格结果包含：
+
+```json
+{
+  "command": "eval",
+  "success": true,
+  "value": "7",
+  "diagnostics": 0,
+  "errors": 0,
+  "optimized": true,
+  "code": "fn main() -> Unit { ... }"
+}
+```
+
+调用方可使用：
+
+```moonbit
+let code = @mb-dsl-compiler.DiagnosticCode::from_text("E001")
+let text = code.text()
+let description = code.description()
+let catalog = @mb-dsl-compiler.render_diagnostic_catalog()
+```

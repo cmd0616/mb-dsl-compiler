@@ -7,10 +7,13 @@
 ```bash
 moon check
 moon test
-moon run cmd/main -- "1 + 2 * 3"
+moon run cmd/main -- --help
+moon run cmd/main -- eval "1 + 2 * 3" --json
+moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
+moon run cmd/main -- format "let x=1+2;x"
 ```
 
-`cmd/main` 是可运行命令行示例，接受一个表达式参数，输出求值结果、诊断信息和生成的 MoonBit 代码。无参数时使用内置示例。
+`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。
 
 ## 为什么需要它
 
@@ -36,6 +39,15 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `visitor` | AST 遍历、统计、变量收集与替换 |
 | `codegen` | 代码生成：AST → MoonBit `fn main()` 源码 |
 | `compiler` | 统一入口 `compile()`、配置、结果与便捷 API |
+| `error_catalog` | 稳定诊断码目录与说明 |
+| `diagnostic_render` | 行列定位、源码片段与诊断渲染 |
+| `cli` | 命令解析、输出格式、CLI 执行状态与结果渲染 |
+
+## 文档
+
+- [架构设计](docs/architecture.md)
+- [语言规范 v1](docs/language-spec-v1.md)
+- [诊断码目录](docs/error-codes.md)
 
 ## 语言语法
 
