@@ -7,10 +7,10 @@
 ```bash
 moon check
 moon test
-moon run cmd/main
+moon run cmd/main -- "1 + 2 * 3"
 ```
 
-`cmd/main` 是可运行命令行示例，演示表达式求值与编译输出。
+`cmd/main` 是可运行命令行示例，接受一个表达式参数，输出求值结果、诊断信息和生成的 MoonBit 代码。无参数时使用内置示例。
 
 ## 为什么需要它
 
