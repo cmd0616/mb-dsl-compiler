@@ -17,6 +17,12 @@
 | `E014` | `EXPECTED_ASSIGN` | Error | 变量名后缺少赋值号 | 补上 `=` |
 | `E015` | `EXPECTED_THEN` | Error | `if` 缺少 `then` | 补上 `then` 分支 |
 | `E016` | `EXPECTED_ELSE` | Error | `if` 缺少 `else` | 补上 `else` 分支 |
+| `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
+| `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
+| `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |
+| `E104` | `INVALID_CONDITION` | Error | `if` 条件不是 `Bool` | 使用比较表达式作为条件 |
+| `E105` | `BRANCH_TYPE_MISMATCH` | Error | `if` 分支类型不一致 | 让两个分支返回相同类型 |
+| `E106` | `UNKNOWN_OPERATOR` | Error | 未知运算符 | 使用 `+ - * / > <` |
 | `E999` | `INTERNAL` | Error | 未分类诊断 | 通常表示实现缺陷 |
 
 ## 警告码

@@ -16,6 +16,12 @@ pub enum DiagnosticCode {
   ExpectedAssign
   ExpectedThen
   ExpectedElse
+  TypeMismatchLhs
+  TypeMismatchRhs
+  DivisionByZero
+  InvalidCondition
+  BranchTypeMismatch
+  UnknownOperator
   Internal
 }
 
@@ -84,6 +90,36 @@ pub fn DiagnosticCode::expected_else() -> DiagnosticCode {
   ExpectedElse
 }
 
+/// 左操作数类型不匹配。
+pub fn DiagnosticCode::type_mismatch_lhs() -> DiagnosticCode {
+  TypeMismatchLhs
+}
+
+/// 右操作数类型不匹配。
+pub fn DiagnosticCode::type_mismatch_rhs() -> DiagnosticCode {
+  TypeMismatchRhs
+}
+
+/// 除零。
+pub fn DiagnosticCode::division_by_zero() -> DiagnosticCode {
+  DivisionByZero
+}
+
+/// 条件类型错误。
+pub fn DiagnosticCode::invalid_condition() -> DiagnosticCode {
+  InvalidCondition
+}
+
+/// 分支类型不一致。
+pub fn DiagnosticCode::branch_type_mismatch() -> DiagnosticCode {
+  BranchTypeMismatch
+}
+
+/// 未知运算符。
+pub fn DiagnosticCode::unknown_operator() -> DiagnosticCode {
+  UnknownOperator
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -105,6 +141,12 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     ExpectedAssign => "E014"
     ExpectedThen => "E015"
     ExpectedElse => "E016"
+    TypeMismatchLhs => "E101"
+    TypeMismatchRhs => "E102"
+    DivisionByZero => "E103"
+    InvalidCondition => "E104"
+    BranchTypeMismatch => "E105"
+    UnknownOperator => "E106"
     Internal => "E999"
   }
 }
@@ -135,6 +177,12 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     ExpectedAssign => "expected '=' after variable name"
     ExpectedThen => "expected 'then' in if expression"
     ExpectedElse => "expected 'else' in if expression"
+    TypeMismatchLhs => "left operand has an incompatible type"
+    TypeMismatchRhs => "right operand has an incompatible type"
+    DivisionByZero => "division by zero"
+    InvalidCondition => "if condition must be Bool"
+    BranchTypeMismatch => "if branches must have the same type"
+    UnknownOperator => "unknown operator"
     Internal => "unclassified diagnostic"
   }
 }
@@ -155,6 +203,12 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E014" => ExpectedAssign
     "E015" => ExpectedThen
     "E016" => ExpectedElse
+    "E101" => TypeMismatchLhs
+    "E102" => TypeMismatchRhs
+    "E103" => DivisionByZero
+    "E104" => InvalidCondition
+    "E105" => BranchTypeMismatch
+    "E106" => UnknownOperator
     _ => Internal
   }
 }
@@ -179,5 +233,11 @@ pub fn render_diagnostic_catalog() -> String {
   "E014  EXPECTED_ASSIGN      expected '=' after variable name\n" +
   "E015  EXPECTED_THEN        expected 'then' in if expression\n" +
   "E016  EXPECTED_ELSE        expected 'else' in if expression\n" +
+  "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
+  "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
+  "E103  DIVISION_BY_ZERO     division by zero\n" +
+  "E104  INVALID_CONDITION    if condition must be Bool\n" +
+  "E105  BRANCH_TYPE_MISMATCH if branches must have the same type\n" +
+  "E106  UNKNOWN_OPERATOR     unknown operator\n" +
   "E999  INTERNAL             unclassified diagnostic\n"
 }
