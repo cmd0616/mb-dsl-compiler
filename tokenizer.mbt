@@ -28,7 +28,7 @@ pub fn tokenize(src : String) -> Array[Token] {
         j += 1
       }
       let text = String::from_array(chars[i:j])
-      result.push(Token::new(Number, text))
+      result.push(Token::at(Number, text, i))
       i = j
     } else if is_alpha(c) {
       let mut j = i
@@ -43,7 +43,7 @@ pub fn tokenize(src : String) -> Array[Token] {
         "else" => KwElse
         _ => Ident
       }
-      result.push(Token::new(kind, text))
+      result.push(Token::at(kind, text, i))
       i = j
     } else {
       let kind = match c {
@@ -59,10 +59,10 @@ pub fn tokenize(src : String) -> Array[Token] {
         '<' => Less
         _ => Eof
       }
-      result.push(Token::new(kind, c.to_string()))
+      result.push(Token::at(kind, c.to_string(), i))
       i += 1
     }
   }
-  result.push(Token::new(Eof, ""))
+  result.push(Token::at(Eof, "", n))
   result
 }

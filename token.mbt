@@ -37,14 +37,20 @@ pub fn TokenKind::eof() -> TokenKind {
   Eof
 }
 
-/// 单个词法单元：类型 + 原始文本。
+/// 单个词法单元：类型、原始文本与源码字符偏移。
 #derive(Eq)
 pub struct Token {
   kind : TokenKind
   text : String
+  position : Int
 }
 
-/// 创建 Token。
+/// 创建 Token，默认位置为 0。
 pub fn Token::new(kind : TokenKind, text : String) -> Token {
-  { kind: kind, text: text }
+  Token::at(kind, text, 0)
+}
+
+/// 创建带源码位置的 Token。
+pub fn Token::at(kind : TokenKind, text : String, position : Int) -> Token {
+  { kind: kind, text: text, position: position }
 }
