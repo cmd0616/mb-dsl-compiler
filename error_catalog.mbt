@@ -9,6 +9,13 @@ pub enum DiagnosticCode {
   UnmatchedParenthesis
   ZeroLiteral
   DivisionOperation
+  ExpectedExpression
+  ExpectedSemicolon
+  UnexpectedToken
+  ExpectedIdentifier
+  ExpectedAssign
+  ExpectedThen
+  ExpectedElse
   Internal
 }
 
@@ -42,6 +49,41 @@ pub fn DiagnosticCode::division_operation() -> DiagnosticCode {
   DivisionOperation
 }
 
+/// 期望表达式。
+pub fn DiagnosticCode::expected_expression() -> DiagnosticCode {
+  ExpectedExpression
+}
+
+/// 期望分号。
+pub fn DiagnosticCode::expected_semicolon() -> DiagnosticCode {
+  ExpectedSemicolon
+}
+
+/// 非预期 token。
+pub fn DiagnosticCode::unexpected_token() -> DiagnosticCode {
+  UnexpectedToken
+}
+
+/// 期望标识符。
+pub fn DiagnosticCode::expected_identifier() -> DiagnosticCode {
+  ExpectedIdentifier
+}
+
+/// 期望赋值号。
+pub fn DiagnosticCode::expected_assign() -> DiagnosticCode {
+  ExpectedAssign
+}
+
+/// 期望 then。
+pub fn DiagnosticCode::expected_then() -> DiagnosticCode {
+  ExpectedThen
+}
+
+/// 期望 else。
+pub fn DiagnosticCode::expected_else() -> DiagnosticCode {
+  ExpectedElse
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -56,6 +98,13 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     UnmatchedParenthesis => "E003"
     ZeroLiteral => "W001"
     DivisionOperation => "I001"
+    ExpectedExpression => "E010"
+    ExpectedSemicolon => "E011"
+    UnexpectedToken => "E012"
+    ExpectedIdentifier => "E013"
+    ExpectedAssign => "E014"
+    ExpectedThen => "E015"
+    ExpectedElse => "E016"
     Internal => "E999"
   }
 }
@@ -79,6 +128,13 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     UnmatchedParenthesis => "parenthesis is unmatched"
     ZeroLiteral => "zero literal may be intentional"
     DivisionOperation => "division operation is used"
+    ExpectedExpression => "expected an expression"
+    ExpectedSemicolon => "expected ';' between statements"
+    UnexpectedToken => "unexpected token"
+    ExpectedIdentifier => "expected identifier after 'let'"
+    ExpectedAssign => "expected '=' after variable name"
+    ExpectedThen => "expected 'then' in if expression"
+    ExpectedElse => "expected 'else' in if expression"
     Internal => "unclassified diagnostic"
   }
 }
@@ -92,6 +148,13 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E003" => UnmatchedParenthesis
     "W001" => ZeroLiteral
     "I001" => DivisionOperation
+    "E010" => ExpectedExpression
+    "E011" => ExpectedSemicolon
+    "E012" => UnexpectedToken
+    "E013" => ExpectedIdentifier
+    "E014" => ExpectedAssign
+    "E015" => ExpectedThen
+    "E016" => ExpectedElse
     _ => Internal
   }
 }
@@ -109,5 +172,12 @@ pub fn render_diagnostic_catalog() -> String {
   "E003  UNMATCHED_PARENTHESIS parenthesis is unmatched\n" +
   "W001  ZERO_LITERAL         zero literal may be intentional\n" +
   "I001  DIVISION_OPERATION   division operation is used\n" +
+  "E010  EXPECTED_EXPRESSION  expected an expression\n" +
+  "E011  EXPECTED_SEMICOLON  expected ';' between statements\n" +
+  "E012  UNEXPECTED_TOKEN     unexpected token\n" +
+  "E013  EXPECTED_IDENTIFIER  expected identifier after 'let'\n" +
+  "E014  EXPECTED_ASSIGN      expected '=' after variable name\n" +
+  "E015  EXPECTED_THEN        expected 'then' in if expression\n" +
+  "E016  EXPECTED_ELSE        expected 'else' in if expression\n" +
   "E999  INTERNAL             unclassified diagnostic\n"
 }

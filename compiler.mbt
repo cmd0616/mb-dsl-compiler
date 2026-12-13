@@ -112,21 +112,21 @@ fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
   while i < tokens.length() {
     let token = tokens[i]
     if token.kind == Eof && token.text != "" {
-      diagnostics.error("E002", "unknown character: " + token.text, i)
+      diagnostics.error("E002", "unknown character: " + token.text, token.position)
     }
     if token.kind == LParen {
       depth += 1
     } else if token.kind == RParen {
       if depth == 0 {
-        diagnostics.error("E003", "unmatched parenthesis", i)
+        diagnostics.error("E003", "unmatched parenthesis", token.position)
       } else {
         depth -= 1
       }
     }
     i += 1
   }
-  if depth > 0 {
-    diagnostics.error("E003", "unclosed parenthesis", tokens.length() - 1)
+  if depth > 0 && tokens.length() > 0 {
+    diagnostics.error("E003", "unclosed parenthesis", tokens[tokens.length() - 1].position)
   }
 }
 
@@ -141,7 +141,14 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
   }
   validate_tokens(tokens, diagnostics)
 
-  let stmts = parse_tokens(tokens)
+  let parse_result = parse_tokens_with_diagnostics(tokens)
+  let mut i = 0
+  while i < parse_result.diagnostics.len() {
+    let d = parse_result.diagnostics.at(i)
+    diagnostics.add(d)
+    i += 1
+  }
+  let stmts = parse_result.stmts
   let report = check(stmts)
 
   if config.do_check {
@@ -183,8 +190,21 @@ pub fn quick_codegen(src : String) -> String {
 
 /// 完整检查源码，返回诊断包。
 pub fn lint(src : String) -> DiagnosticBag {
-  let stmts = parse(src)
-  from_report(check(stmts))
+  let diagnostics = DiagnosticBag::new()
+  let parse_result = parse_with_diagnostics(src)
+  let mut i = 0
+  while i < parse_result.diagnostics.len() {
+    diagnostics.add(parse_result.diagnostics.at(i))
+    i += 1
+  }
+  let report = check(parse_result.stmts)
+  let bag = from_report(report)
+  i = 0
+  while i < bag.len() {
+    diagnostics.add(bag.at(i))
+    i += 1
+  }
+  diagnostics
 }
 
 /// 统计源码复杂度：token 数 + 语句数。
