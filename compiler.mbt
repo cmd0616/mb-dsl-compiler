@@ -74,6 +74,11 @@ pub fn CompileConfig::check_only() -> CompileConfig {
   { do_optimize: false, do_check: true }
 }
 
+/// 只优化不检查。
+pub fn CompileConfig::optimize_only() -> CompileConfig {
+  { do_optimize: true, do_check: false }
+}
+
 /// 编译结果。
 pub struct CompileResult {
   value : Value
