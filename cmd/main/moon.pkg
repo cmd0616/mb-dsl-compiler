@@ -2,4 +2,8 @@ pkgtype(kind: "executable")
 
 import {
   "cmd0616/mb-dsl-compiler" @compiler,
+  "moonbitlang/core/env",
+  "moonbitlang/core/async/stdio",
 }
+
+options("allow-experimental-packages": true)
