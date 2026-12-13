@@ -26,7 +26,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `token` | 词法单元定义：`TokenKind` 枚举与 `Token` 结构 |
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
 | `ast` | 抽象语法树：`Expr` / `Stmt` 节点与公开构造入口 |
-| `parser` | 递归下降解析：`parse_tokens()` 消费 Token 序列；`parse(src)` 是包装入口 |
+| `parser` | 递归下降解析：`parse_tokens_with_diagnostics()` 提供错误恢复与解析诊断；`parse_tokens()` / `parse()` 保持兼容 |
 | `checker` | 静态检查：未定义变量、零字面量与除法提示 |
 | `diagnostic` | 结构化诊断：`Severity` / `Diagnostic` / `DiagnosticBag`，`from_report()` 保留分级 |
 | `value` | 类型化运行时值：`Int` / `Bool` / `Array` / `String` |

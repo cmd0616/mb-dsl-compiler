@@ -9,7 +9,14 @@
 | `E000` | `EMPTY_SOURCE` | Error | 源码没有有效 token | 检查输入是否为空 |
 | `E001` | `UNDEFINED_VARIABLE` | Error | 使用未定义变量 | 在使用前添加 `let` 绑定 |
 | `E002` | `UNKNOWN_CHARACTER` | Error | 出现语言不支持的字符 | 检查非法字符或添加语法支持 |
-| `E003` | `UNMATCHED_PARENTHESIS` | Error | 括号不匹配 | 检查 `(` 与 `)` 是否成对 |
+| `E003` | `UNMATCHED_PARENTHESIS` | Error | 括号不匹配或未闭合 | 检查 `(` 与 `)` 是否成对 |
+| `E010` | `EXPECTED_EXPRESSION` | Error | 期望表达式 | 检查运算符右侧或语句主体 |
+| `E011` | `EXPECTED_SEMICOLON` | Error | 语句间缺少分号 | 在语句之间添加 `;` |
+| `E012` | `UNEXPECTED_TOKEN` | Error | 非预期 token | 检查当前位置语法 |
+| `E013` | `EXPECTED_IDENTIFIER` | Error | `let` 后缺少标识符 | 写成 `let name = ...` |
+| `E014` | `EXPECTED_ASSIGN` | Error | 变量名后缺少赋值号 | 补上 `=` |
+| `E015` | `EXPECTED_THEN` | Error | `if` 缺少 `then` | 补上 `then` 分支 |
+| `E016` | `EXPECTED_ELSE` | Error | `if` 缺少 `else` | 补上 `else` 分支 |
 | `E999` | `INTERNAL` | Error | 未分类诊断 | 通常表示实现缺陷 |
 
 ## 警告码
