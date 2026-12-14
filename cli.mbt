@@ -8,6 +8,7 @@ pub enum CliCommand {
   Codegen
   Format
   Build
+  Repl
   Help
   Version
 }
@@ -37,6 +38,11 @@ pub fn CliCommand::build() -> CliCommand {
   Build
 }
 
+/// 构造 REPL 命令。
+pub fn CliCommand::repl() -> CliCommand {
+  Repl
+}
+
 /// 构造帮助命令。
 pub fn CliCommand::help() -> CliCommand {
   Help
@@ -55,6 +61,7 @@ pub fn CliCommand::name(self : CliCommand) -> String {
     Codegen => "codegen"
     Format => "format"
     Build => "build"
+    Repl => "repl"
     Help => "help"
     Version => "version"
   }
@@ -142,6 +149,7 @@ fn command_from_text(text : String) -> CliCommand? {
     "codegen" => Some(Codegen)
     "format" => Some(Format)
     "build" => Some(Build)
+    "repl" => Some(Repl)
     "help" => Some(Help)
     "--help" => Some(Help)
     "-h" => Some(Help)
@@ -184,7 +192,7 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
 
   while i < args.length() {
     let arg = args[i]
-    if command != Build {
+    if command != Build && command != Repl {
       match command_from_text(arg) {
         Some(parsed) => {
           if expression.length() == 0 || parsed == Help || parsed == Version {
@@ -221,6 +229,8 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
       } else {
         return None
       }
+    } else if command == Repl {
+      return None
     } else if expression.length() == 0 {
       expression = arg
       i += 1
@@ -229,7 +239,7 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
     }
   }
 
-  if expression.length() == 0 && command != Help && command != Version && command != Build {
+  if expression.length() == 0 && command != Help && command != Version && command != Build && command != Repl {
     expression = default_expression()
   }
 
@@ -262,6 +272,7 @@ pub fn help_text() -> String {
   "  codegen    emit generated MoonBit source\n" +
   "  format     format source to canonical text\n" +
   "  build      compile a directory of .dsl modules (default entry: main)\n" +
+  "  repl       start an interactive session with persistent bindings\n" +
   "  help       show this help\n" +
   "  version    show version\n\n" +
   "Options:\n" +
@@ -273,7 +284,7 @@ pub fn help_text() -> String {
 
 /// 版本文本。
 pub fn version_text() -> String {
-  "mb-dsl-compiler 0.4.0\n"
+  "mb-dsl-compiler 0.5.0\n"
 }
 
 /// 请求摘要。
@@ -426,6 +437,7 @@ pub fn execute_request_detailed(request : CliRequest) -> CliOutcome {
       "build requires source files; call execute_build with loaded sources\n",
       CompileError,
     )
+    Repl => CliOutcome::new(repl_help_text(), Ok)
     Format => {
       let result = compile(request.expression, CompileConfig::check_only())
       if result.diagnostics.has_errors() {

@@ -643,3 +643,116 @@ test "第八阶段：CLI build 解析与模块错误码" {
     true,
   )
 }
+
+test "第九阶段：REPL 会话变量与函数持久化" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+
+  let first = session.eval("let x = 21")
+  assert_eq(first.success(), true)
+  assert_eq(first.binding_name, "x")
+  assert_eq(first.value_text(), "21")
+  assert_eq(session.binding_count(), 1)
+
+  let second = session.eval("x * 2")
+  assert_eq(second.success(), true)
+  assert_eq(second.value_text(), "42")
+  assert_eq(session.binding_count(), 1)
+
+  let third = session.eval("fn double(y) = y * 2")
+  assert_eq(third.success(), true)
+  assert_eq(third.function_name, "double")
+  assert_eq(session.function_count(), 1)
+
+  let fourth = session.eval("double(x)")
+  assert_eq(fourth.success(), true)
+  assert_eq(fourth.value_text(), "42")
+
+  assert_eq(session.has_binding("x"), true)
+  assert_eq(session.has_function("double"), true)
+  assert_eq(session.binding_text("x"), "21")
+  assert_eq(session.type_of_source("x"), "Int")
+}
+
+test "第九阶段：REPL 失败输入不污染会话" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let _ = session.eval("let x = 5")
+
+  let failed = session.eval("let y = missing + 1")
+  assert_eq(failed.success(), false)
+  assert_eq(failed.diagnostics_text().contains("E001"), true)
+  assert_eq(session.binding_count(), 1)
+  assert_eq(session.has_binding("y"), false)
+
+  let syntax = session.eval("let = 3")
+  assert_eq(syntax.success(), false)
+  assert_eq(session.binding_count(), 1)
+
+  session.clear()
+  assert_eq(session.binding_count(), 0)
+  assert_eq(session.function_count(), 0)
+  assert_eq(session.has_binding("x"), false)
+}
+
+test "第九阶段：REPL 命令解析与渲染" {
+  match @mb-dsl-compiler.parse_repl_command("  :help  ") {
+    Help => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command(":type 1 + 2") {
+    Type(expr) => assert_eq(expr, "1 + 2")
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command(":quit") {
+    Quit => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command(":clear") {
+    Clear => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command(":env") {
+    Env => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command(":nope") {
+    Unknown(_) => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_repl_command("let a = 1") {
+    Input(source) => assert_eq(source, "let a = 1")
+    _ => assert_eq(false, true)
+  }
+
+  let session = @mb-dsl-compiler.ReplSession::new()
+  assert_eq(@mb-dsl-compiler.render_repl_env(session).contains("no bindings"), true)
+  assert_eq(@mb-dsl-compiler.repl_help_text().contains(":type"), true)
+  assert_eq(@mb-dsl-compiler.repl_banner().contains("REPL"), true)
+
+  let outcome = session.eval("let n = 7")
+  assert_eq(@mb-dsl-compiler.render_repl_outcome(outcome).contains("n = 7"), true)
+  let expression = session.eval("n + 1")
+  assert_eq(@mb-dsl-compiler.render_repl_outcome(expression).contains("=> 8"), true)
+}
+
+test "第九阶段：REPL CLI 命令与 BOM 兼容" {
+  match @mb-dsl-compiler.parse_cli(["repl"]) {
+    Some(request) => {
+      assert_eq(request.command.name(), "repl")
+      assert_eq(request.expression, "")
+    }
+    None => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_cli(["repl", "extra"]) {
+    Some(_) => assert_eq(false, true)
+    None => assert_eq(true, true)
+  }
+
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let with_bom = session.eval("\u{feff}let b = 9")
+  assert_eq(with_bom.success(), true)
+  assert_eq(session.binding_text("b"), "9")
+  match @mb-dsl-compiler.parse_repl_command("\u{feff}:env") {
+    Env => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+}

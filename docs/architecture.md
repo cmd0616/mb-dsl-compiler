@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.4.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.5.0`。模块版本与 CLI 版本保持一致。
 
 ### 1.1 适用场景
 
@@ -28,7 +28,7 @@
 
 - 通用编程语言编译器；
 - 带包管理与可见性强制的完整模块系统；
-- 带 LSP / REPL 的语言服务器；
+- 带 LSP 的语言服务器（已有 REPL，可作为其能力基础）；
 - 生成原生二进制或 wasm 产物的完整后端。
 
 ---
@@ -184,6 +184,7 @@ type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 | `codegen.mbt` | AST → 可编译 MoonBit 源码 |
 | `visitor.mbt` | AST 遍历、统计、变量收集、替换、调用检测 |
 | `cli.mbt` | 命令解析、输出格式、退出状态 |
+| `repl.mbt` | 交互式会话：持久环境、逐行求值、命令解析与结果渲染 |
 | `compiler.mbt` | 统一入口 `compile()` / `compile_program()` / `build_project()`、配置、结果与便捷 API |
 | `cmd/main` | 可执行 CLI |
 
@@ -296,6 +297,7 @@ check    运行完整检查
 codegen  输出生成的 MoonBit 源码
 format   输出规范化源码
 build    编译目录中的多模块源码，[entry] 默认 main
+repl     启动交互式会话（变量/函数跨行持久）
 help     帮助
 version  版本
 ```
@@ -326,6 +328,7 @@ moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
 moon run cmd/main -- codegen "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
 moon run cmd/main -- format "[1,2]"
 moon run cmd/main -- build ./examples/modules main
+moon run cmd/main -- repl
 ```
 
 ---
@@ -379,7 +382,8 @@ bash scripts/verify-codegen.sh
 | 格式化 | 紧凑/默认模式、字符串转义、数组、函数、类型注解 |
 | 代码生成 | 按需 helper、类型注解、可编译生成代码 |
 | 模块系统 | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译 |
-| CLI | 命令解析、JSON/文本输出、退出码、`build` 参数 |
+| REPL | 会话持久化、失败隔离、命令解析、类型查询、结果渲染、BOM 兼容 |
+| CLI | 命令解析、JSON/文本输出、退出码、`build` / `repl` 参数 |
 | 属性测试 | 确定性随机表达式一致性 |
 
 详细映射见 [测试矩阵](test-matrix.md)。
@@ -404,7 +408,7 @@ bash scripts/verify-codegen.sh
 1. 数组元素类型参数化仅覆盖内建 `Array[T]`，不支持用户自定义泛型；
 2. `Unknown` 仅保留给未注解参数、前向引用和空数组元素，显式注解使用严格兼容；
 3. 模块系统支持 `module` / `import` / `pub` 与依赖排序，但不强制可见性、也没有包管理；合并后各模块共享单一名字空间；
-4. 没有 LSP、REPL 或增量编译；
+4. REPL 已实现（持久变量/函数、`:help`/`:env`/`:type` 等命令），但没有 LSP 或增量编译；
 5. 代码生成目标是 MoonBit 源码，不生成机器码或 wasm；
 6. 性能基准是 CLI 级粗粒度基线，不是微基准。
 

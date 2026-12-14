@@ -112,7 +112,8 @@ fn has_meaningful_token(tokens : Array[Token]) -> Bool {
   false
 }
 
-fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
+/// 校验 token 边界：未知字符、括号与方括号配对。
+pub fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
   let mut depth = 0
   let mut bracket_depth = 0
   let mut i = 0

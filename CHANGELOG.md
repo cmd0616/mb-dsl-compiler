@@ -4,6 +4,22 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.5.0] - 2026-12-14
+
+### Added
+
+- Interactive REPL with persistent variable bindings and function definitions across lines.
+- `ReplSession` / `ReplOutcome` APIs backed by long-lived `ValueEnv` and `FunctionTable`.
+- REPL commands: `:help`, `:quit`, `:clear`, `:env`, `:type <expr>`.
+- `repl` CLI command with line-oriented stdin loop and UTF-8 BOM tolerance.
+- `parse_repl_command()`, `render_repl_outcome()`, `render_repl_env()` and `ReplSession::type_of_source()`.
+- Public `validate_tokens()` reused by both compile and REPL pipelines.
+
+### Changed
+
+- Failed REPL inputs no longer mutate session state.
+- Module and CLI versions are unified at `0.5.0`.
+
 ## [0.4.0] - 2026-12-14
 
 ### Added

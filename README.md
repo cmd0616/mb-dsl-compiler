@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.4.0`
+Current version: `0.5.0`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -20,9 +20,10 @@ moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(2, 3)"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
 moon run cmd/main -- build ./examples/modules main
+moon run cmd/main -- repl
 ```
 
-`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。
+`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`repl`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。`repl` 启动交互式会话，变量与函数定义跨行持久。
 
 ## 为什么需要它
 
@@ -54,6 +55,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `error_catalog` | 稳定诊断码目录与说明 |
 | `diagnostic_render` | 行列定位、源码片段与诊断渲染 |
 | `cli` | 命令解析、输出格式、CLI 执行状态与结果渲染 |
+| `repl` | 交互式会话：持久变量/函数状态、逐行求值、命令解析与结果渲染 |
 
 ## 文档
 
@@ -130,7 +132,7 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 89 tests passed
+moon test                        # 93 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
@@ -154,6 +156,7 @@ bash scripts/verify-codegen.sh   # generated code compiles
 16. `Array[T]` 元素类型与函数返回注解进入全链路；显式注解使用严格兼容，Unknown 不再无条件渗透
 17. 模块系统支持 `module` / `import` / `pub`，通过模块图完成依赖解析、环检测与拓扑排序
 18. `build_project()` 把多源文件按依赖顺序合并为单一 Program，诊断携带文件来源
+19. REPL 会话跨行持久化变量与函数，失败输入隔离，支持 `:help` / `:env` / `:type` / `:clear` / `:quit`
 
 ## License
 

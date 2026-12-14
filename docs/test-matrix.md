@@ -1,6 +1,6 @@
 # 测试矩阵
 
-当前测试总数：**89**，全部通过。
+当前测试总数：**93**，全部通过。
 
 | 层次 | 主要文件 | 覆盖内容 |
 |---|---|---|
@@ -13,6 +13,7 @@
 | 格式化 | `compiler_test.mbt` | 默认/紧凑模式、字符串转义、数组、函数、类型注解 |
 | 代码生成 | `compiler_test.mbt` | 按需 helper、类型注解、数组生成、内置函数映射 |
 | 模块系统 | `compiler_test.mbt` | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译、入口缺失、文件来源诊断 |
+| REPL | `compiler_test.mbt` | 会话持久化、失败隔离、命令解析、类型查询、结果渲染、BOM 兼容、`repl` CLI 参数 |
 | CLI | `diagnostic_cli_test.mbt`、`compiler_test.mbt` | 参数解析、命令映射、JSON/文本渲染、退出状态、`build` 参数解析 |
 | 属性测试 | `property_test.mbt` | 确定性随机算术、数组长度/求和、let 绑定一致性 |
 | 生成代码编译 | `scripts/verify-codegen.sh` | 覆盖 `Array[String]`、返回注解与泛型辅助函数的生成源码，并通过 `moon check` |
@@ -31,5 +32,5 @@ bash scripts/verify-codegen.sh
 
 - 模块边界的符号可见性强制（当前合并后共享同一名字空间，私有符号不会被自动隐藏）。
 - 真实后端产物（当前只生成 MoonBit 源码）。
-- LSP / REPL（当前未提供）。
+- LSP（当前未提供；REPL 已实现，可作为后续 LSP 的能力基础）。
 - 并发或增量编译（当前不在项目范围内）。
