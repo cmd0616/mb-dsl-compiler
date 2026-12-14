@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.3.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.4.0`。模块版本与 CLI 版本保持一致。
 
 ### 1.1 适用场景
 
@@ -27,7 +27,7 @@
 当前不是：
 
 - 通用编程语言编译器；
-- 多文件模块系统；
+- 带包管理与可见性强制的完整模块系统；
 - 带 LSP / REPL 的语言服务器；
 - 生成原生二进制或 wasm 产物的完整后端。
 
@@ -65,6 +65,18 @@ compile(src, config) -> CompileResult
   → CompileResult
 ```
 
+多文件入口：
+
+```text
+build_project(sources, entry, config) -> ProjectResult
+  → build_module_graph：解析每个源文件、重名检查、导入检查、环检测、拓扑排序
+  → merge_program：按依赖优先顺序合并语句与导出信息
+  → compile_program：复用上述统一管线
+  → ProjectResult { result : CompileResult, graph : ModuleGraph }
+```
+
+`compile()` 与 `compile_program()` 共享同一后端管线；前者从源码字符串起步，后者从已解析的 `Program` 起步。
+
 ### 2.1 编译配置
 
 `CompileConfig` 控制检查与优化：
@@ -98,9 +110,9 @@ compile(src, config) -> CompileResult
 ### 3.2 语句与表达式
 
 ```text
-程序   := 语句 ( ";" 语句 )*
-语句   := "let" ident [ ":" type ] "=" 表达式
-       | "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
+语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
+       | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
@@ -152,12 +164,14 @@ type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 |---|---|
 | `token.mbt` | `TokenKind` / `Token` 与工厂函数 |
 | `tokenizer.mbt` | 源码 → Token 序列，识别字符串转义、数组括号、冒号 |
-| `ast.mbt` | `Expr` / `Stmt` / `TypeAnn` / `Param` |
-| `parser.mbt` | 递归下降解析、错误恢复、类型注解解析 |
+| `ast.mbt` | `Expr` / `Stmt` / `TypeAnn` / `Param` / `Program` |
+| `token.mbt` | `TokenKind` / `Token`，含 `module` / `import` / `pub` 关键字 |
+| `parser.mbt` | 递归下降解析、错误恢复、类型注解与模块声明解析 |
+| `module.mbt` | 源文件、模块图、依赖检查、环检测、拓扑排序与合并 |
 | `checker.mbt` | 兼容旧 API 的基础检查：`CheckReport` |
 | `semantic.mbt` | 类型规则、函数签名、注解校验、数组元素一致性 |
 | `source_map.mbt` | 语句索引到源码位置的映射 |
-| `diagnostic.mbt` | `Severity` / `Diagnostic` / `DiagnosticBag` |
+| `diagnostic.mbt` | `Severity` / `Diagnostic` / `DiagnosticBag`，诊断可携带文件来源 |
 | `diagnostic_render.mbt` | 行列定位、源码上下文、诊断渲染 |
 | `error_catalog.mbt` | 稳定诊断码目录 |
 | `value.mbt` | `Int` / `Bool` / `Array` / `String` 运行时值 |
@@ -170,7 +184,7 @@ type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 | `codegen.mbt` | AST → 可编译 MoonBit 源码 |
 | `visitor.mbt` | AST 遍历、统计、变量收集、替换、调用检测 |
 | `cli.mbt` | 命令解析、输出格式、退出状态 |
-| `compiler.mbt` | 统一入口、配置、结果和便捷 API |
+| `compiler.mbt` | 统一入口 `compile()` / `compile_program()` / `build_project()`、配置、结果与便捷 API |
 | `cmd/main` | 可执行 CLI |
 
 ---
@@ -202,6 +216,16 @@ TypeAnn
  ├─ TBool
  ├─ TString
  └─ TArray(TypeAnn)
+
+Program {
+  module_name : String
+  imports : Array[String]
+  stmts : Array[Stmt]
+  exports : Array[String]
+}
+
+ModuleUnit { name : String, file : String, program : Program }
+ModuleGraph { units : Array[ModuleUnit], diagnostics : DiagnosticBag }
 ```
 
 ### 5.2 诊断
@@ -214,6 +238,7 @@ Diagnostic {
   code : String
   message : String
   position : Int
+  file : String
 }
 
 DiagnosticBag { items : Array[Diagnostic] }
@@ -223,6 +248,8 @@ DiagnosticBag { items : Array[Diagnostic] }
 
 - `E000` - `E003`：源码与 token 级错误；
 - `E010` - `E024`：语法、类型注解、数组括号、调用与返回注解错误；
+- `E025` - `E027`：`pub` 位置与模块/导入名称语法错误；
+- `E030` - `E033`：重名模块、未知导入、循环依赖与入口缺失；
 - `E101` - `E106`：类型与运算错误；
 - `W001` / `I001`：非阻断提示；
 - `ECLI`：命令行参数错误；
@@ -268,6 +295,7 @@ eval     求值，默认命令
 check    运行完整检查
 codegen  输出生成的 MoonBit 源码
 format   输出规范化源码
+build    编译目录中的多模块源码，[entry] 默认 main
 help     帮助
 version  版本
 ```
@@ -297,6 +325,7 @@ moon run cmd/main -- eval "let xs : Array[String] = [\"a\", \"b\"]; first(xs)"
 moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
 moon run cmd/main -- codegen "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
 moon run cmd/main -- format "[1,2]"
+moon run cmd/main -- build ./examples/modules main
 ```
 
 ---
@@ -349,7 +378,8 @@ bash scripts/verify-codegen.sh
 | 优化 | 常量折叠、保类型折叠、死绑定消除、自定义 pass 序列 |
 | 格式化 | 紧凑/默认模式、字符串转义、数组、函数、类型注解 |
 | 代码生成 | 按需 helper、类型注解、可编译生成代码 |
-| CLI | 命令解析、JSON/文本输出、退出码 |
+| 模块系统 | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译 |
+| CLI | 命令解析、JSON/文本输出、退出码、`build` 参数 |
 | 属性测试 | 确定性随机表达式一致性 |
 
 详细映射见 [测试矩阵](test-matrix.md)。
@@ -373,7 +403,7 @@ bash scripts/verify-codegen.sh
 
 1. 数组元素类型参数化仅覆盖内建 `Array[T]`，不支持用户自定义泛型；
 2. `Unknown` 仅保留给未注解参数、前向引用和空数组元素，显式注解使用严格兼容；
-3. 没有模块系统、可见性规则或包管理；
+3. 模块系统支持 `module` / `import` / `pub` 与依赖排序，但不强制可见性、也没有包管理；合并后各模块共享单一名字空间；
 4. 没有 LSP、REPL 或增量编译；
 5. 代码生成目标是 MoonBit 源码，不生成机器码或 wasm；
 6. 性能基准是 CLI 级粗粒度基线，不是微基准。

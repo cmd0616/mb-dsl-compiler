@@ -19,6 +19,9 @@ fn keyword(text : String) -> TokenKind {
     "then" => KwThen
     "else" => KwElse
     "fn" => KwFn
+    "module" => KwModule
+    "import" => KwImport
+    "pub" => KwPub
     "true" => KwTrue
     "false" => KwFalse
     _ => Ident

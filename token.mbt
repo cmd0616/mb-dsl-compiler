@@ -20,6 +20,9 @@ pub enum TokenKind {
   KwThen
   KwElse
   KwFn
+  KwModule
+  KwImport
+  KwPub
   KwTrue
   KwFalse
   Comma

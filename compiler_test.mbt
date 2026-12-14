@@ -522,3 +522,124 @@ test "第七阶段：Array[String] 与返回注解的代码生成" {
   assert_eq(code.contains("fn firstString(xs : Array[String]) -> String"), true)
   assert_eq(code.contains("let xs : Array[String] = [\"a\", \"b\"]"), true)
 }
+
+test "第八阶段：module/import/pub 语法解析" {
+  let program = @mb-dsl-compiler.parse_program(
+    "module main; import helpers; pub fn double(x : Int) -> Int = x * 2; let y = 3",
+  )
+  assert_eq(program.module_name, "main")
+  assert_eq(program.has_module(), true)
+  assert_eq(program.imports.length(), 1)
+  assert_eq(program.imports[0], "helpers")
+  assert_eq(program.stmts.length(), 2)
+  assert_eq(program.exports.length(), 1)
+  assert_eq(program.is_export("double"), true)
+  assert_eq(program.is_export("y"), false)
+
+  let legacy = @mb-dsl-compiler.parse("let x = 1; x")
+  assert_eq(legacy.length(), 2)
+}
+
+test "第八阶段：模块声明与 pub 位置诊断" {
+  let bad = @mb-dsl-compiler.parse_program_with_diagnostics("module; pub 1")
+  let text = bad.diagnostics.format_all()
+  assert_eq(text.contains("E026"), true)
+  assert_eq(text.contains("E025"), true)
+  assert_eq(text.contains("broken.dsl"), false)
+}
+
+test "第八阶段：模块图依赖与拓扑排序" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new(
+      "main.dsl",
+      "module main; import util; base() + 2",
+    ),
+    @mb-dsl-compiler.SourceFile::new(
+      "util.dsl",
+      "module util; pub fn base() = 40",
+    ),
+  ]
+  let graph = @mb-dsl-compiler.build_module_graph(sources)
+  assert_eq(graph.success(), true)
+  assert_eq(graph.len(), 2)
+  assert_eq(graph.unit_at(0).name, "util")
+  assert_eq(graph.unit_at(1).name, "main")
+  match graph.find("main") {
+    Some(unit) => assert_eq(unit.file, "main.dsl")
+    None => assert_eq(false, true)
+  }
+}
+
+test "第八阶段：模块图错误诊断" {
+  let duplicate = @mb-dsl-compiler.build_module_graph([
+    @mb-dsl-compiler.SourceFile::new("a.dsl", "module same; let x = 1"),
+    @mb-dsl-compiler.SourceFile::new("b.dsl", "module same; let y = 2"),
+  ])
+  assert_eq(duplicate.diagnostics.format_all().contains("E030"), true)
+
+  let unknown = @mb-dsl-compiler.build_module_graph([
+    @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; import missing; let x = 1"),
+  ])
+  assert_eq(unknown.diagnostics.format_all().contains("E031"), true)
+
+  let cycle = @mb-dsl-compiler.build_module_graph([
+    @mb-dsl-compiler.SourceFile::new("a.dsl", "module a; import b; let x = 1"),
+    @mb-dsl-compiler.SourceFile::new("b.dsl", "module b; import a; let y = 2"),
+  ])
+  assert_eq(cycle.diagnostics.format_all().contains("E032"), true)
+
+  let broken = @mb-dsl-compiler.build_module_graph([
+    @mb-dsl-compiler.SourceFile::new("broken.dsl", "let x : Number = 1"),
+  ])
+  assert_eq(broken.diagnostics.format_all().contains("broken.dsl"), true)
+}
+
+test "第八阶段：多文件合并编译" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new(
+      "util.dsl",
+      "module util; pub fn base() = 40",
+    ),
+    @mb-dsl-compiler.SourceFile::new(
+      "main.dsl",
+      "module main; import util; base() + 2",
+    ),
+  ]
+  let project = @mb-dsl-compiler.build_project(
+    sources,
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(project.result.success(), true)
+  assert_eq(project.result.value.as_int(), 42)
+  assert_eq(project.graph.len(), 2)
+  assert_eq(project.result.code.contains("fn base()"), true)
+
+  let missing = @mb-dsl-compiler.build_project(
+    [@mb-dsl-compiler.SourceFile::new("util.dsl", "module util; let x = 1")],
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(missing.result.diagnostics.format_all().contains("E033"), true)
+}
+
+test "第八阶段：CLI build 解析与模块错误码" {
+  match @mb-dsl-compiler.parse_cli(["build", "./src", "app", "--json"]) {
+    Some(request) => {
+      assert_eq(request.command.name(), "build")
+      assert_eq(request.expression, "./src")
+      assert_eq(request.entry, "app")
+      assert_eq(request.output.name(), "json")
+    }
+    None => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_cli(["build", "./src"]) {
+    Some(request) => assert_eq(request.entry, "main")
+    None => assert_eq(false, true)
+  }
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E032"), true)
+  assert_eq(
+    @mb-dsl-compiler.DiagnosticCode::from_text("E030").description().contains("duplicate"),
+    true,
+  )
+}

@@ -7,6 +7,7 @@ pub enum CliCommand {
   Check
   Codegen
   Format
+  Build
   Help
   Version
 }
@@ -31,6 +32,11 @@ pub fn CliCommand::format() -> CliCommand {
   Format
 }
 
+/// 构造多文件构建命令。
+pub fn CliCommand::build() -> CliCommand {
+  Build
+}
+
 /// 构造帮助命令。
 pub fn CliCommand::help() -> CliCommand {
   Help
@@ -48,6 +54,7 @@ pub fn CliCommand::name(self : CliCommand) -> String {
     Check => "check"
     Codegen => "codegen"
     Format => "format"
+    Build => "build"
     Help => "help"
     Version => "version"
   }
@@ -86,6 +93,7 @@ pub struct CliRequest {
   no_check : Bool
   no_optimize : Bool
   output : OutputFormat
+  entry : String
 }
 
 /// 创建 CLI 请求。
@@ -102,6 +110,23 @@ pub fn CliRequest::new(
     no_check: no_check,
     no_optimize: no_optimize,
     output: output,
+    entry: "",
+  }
+}
+
+/// 创建多文件构建请求：expression 为源码目录，entry 为入口模块名。
+pub fn CliRequest::for_build(
+  path : String,
+  entry : String,
+  output : OutputFormat,
+) -> CliRequest {
+  {
+    command: Build,
+    expression: path,
+    no_check: false,
+    no_optimize: false,
+    output: output,
+    entry: entry,
   }
 }
 
@@ -116,6 +141,7 @@ fn command_from_text(text : String) -> CliCommand? {
     "check" => Some(Check)
     "codegen" => Some(Codegen)
     "format" => Some(Format)
+    "build" => Some(Build)
     "help" => Some(Help)
     "--help" => Some(Help)
     "-h" => Some(Help)
@@ -131,6 +157,7 @@ fn command_from_text(text : String) -> CliCommand? {
 pub fn parse_cli(args : Array[String]) -> CliRequest? {
   let mut command : CliCommand = Eval
   let mut expression = ""
+  let mut entry = ""
   let mut no_check = false
   let mut no_optimize = false
   let mut output = Text
@@ -157,16 +184,18 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
 
   while i < args.length() {
     let arg = args[i]
-    match command_from_text(arg) {
-      Some(parsed) => {
-        if expression.length() == 0 || parsed == Help || parsed == Version {
-          command = parsed
-          explicit_command = true
-          i += 1
-          continue
+    if command != Build {
+      match command_from_text(arg) {
+        Some(parsed) => {
+          if expression.length() == 0 || parsed == Help || parsed == Version {
+            command = parsed
+            explicit_command = true
+            i += 1
+            continue
+          }
         }
+        None => ()
       }
-      None => ()
     }
     if arg == "--no-check" {
       no_check = true
@@ -182,6 +211,16 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
       i += 1
     } else if arg.has_prefix("--") {
       return None
+    } else if command == Build {
+      if expression.length() == 0 {
+        expression = arg
+        i += 1
+      } else if entry.length() == 0 {
+        entry = arg
+        i += 1
+      } else {
+        return None
+      }
     } else if expression.length() == 0 {
       expression = arg
       i += 1
@@ -190,12 +229,22 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
     }
   }
 
-  if expression.length() == 0 && command != Help && command != Version {
+  if expression.length() == 0 && command != Help && command != Version && command != Build {
     expression = default_expression()
   }
 
   if !explicit_command && args.length() == 0 {
     command = Eval
+  }
+
+  if command == Build {
+    if expression.length() == 0 {
+      return None
+    }
+    if entry.length() == 0 {
+      entry = "main"
+    }
+    return Some(CliRequest::for_build(expression, entry, output))
   }
 
   Some(CliRequest::new(command, expression, no_check, no_optimize, output))
@@ -205,12 +254,14 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
 pub fn help_text() -> String {
   "mb-dsl-compiler - small expression DSL compiler\n\n" +
   "Usage:\n" +
-  "  moon run cmd/main -- [command] [expression] [options]\n\n" +
+  "  moon run cmd/main -- [command] [expression] [options]\n" +
+  "  moon run cmd/main -- build <source-dir> [entry-module] [options]\n\n" +
   "Commands:\n" +
   "  eval       evaluate expression (default)\n" +
   "  check      run lexer, parser and static checks\n" +
   "  codegen    emit generated MoonBit source\n" +
   "  format     format source to canonical text\n" +
+  "  build      compile a directory of .dsl modules (default entry: main)\n" +
   "  help       show this help\n" +
   "  version    show version\n\n" +
   "Options:\n" +
@@ -222,7 +273,7 @@ pub fn help_text() -> String {
 
 /// 版本文本。
 pub fn version_text() -> String {
-  "mb-dsl-compiler 0.3.0\n"
+  "mb-dsl-compiler 0.4.0\n"
 }
 
 /// 请求摘要。
@@ -331,6 +382,36 @@ pub fn CliOutcome::new(output : String, status : CliStatus) -> CliOutcome {
   { output: output, status: status }
 }
 
+/// 渲染多文件构建结果。
+pub fn render_build(request : CliRequest, project : ProjectResult) -> String {
+  if request.output == Json {
+    "{\"command\":\"build\",\"entry\":\"" + escape_json(request.entry) +
+    "\",\"modules\":" + project.graph.len().to_string() +
+    ",\"success\":" + project.result.success().to_string() +
+    ",\"value\":\"" + escape_json(project.result.value.to_text()) +
+    "\",\"diagnostics\":" + project.result.diagnostics.len().to_string() +
+    ",\"errors\":" + project.result.diagnostics.error_count().to_string() +
+    ",\"code\":\"" + escape_json(project.result.code) + "\"}\n"
+  } else {
+    let mut out = "build entry: " + request.entry + "\n"
+    out = out + "modules: " + project.graph.len().to_string() + "\n"
+    out = out + "success: " + project.result.success().to_string() + "\n"
+    out = out + "value: " + project.result.value.to_text() + "\n"
+    if project.result.diagnostics.len() > 0 {
+      out = out + project.result.diagnostics.format_all()
+    }
+    out = out + project.result.code
+    out
+  }
+}
+
+/// 执行多文件构建请求（源文件由调用方读取）。
+pub fn execute_build(request : CliRequest, sources : Array[SourceFile]) -> CliOutcome {
+  let project = build_project(sources, request.entry, config_of(request))
+  let status = if project.result.success() { Ok } else { CompileError }
+  CliOutcome::new(render_build(request, project), status)
+}
+
 /// 执行 CLI 请求并返回输出文本。
 pub fn execute_request(request : CliRequest) -> String {
   execute_request_detailed(request).output
@@ -341,6 +422,10 @@ pub fn execute_request_detailed(request : CliRequest) -> CliOutcome {
   match request.command {
     Help => CliOutcome::new(help_text(), Ok)
     Version => CliOutcome::new(version_text(), Ok)
+    Build => CliOutcome::new(
+      "build requires source files; call execute_build with loaded sources\n",
+      CompileError,
+    )
     Format => {
       let result = compile(request.expression, CompileConfig::check_only())
       if result.diagnostics.has_errors() {

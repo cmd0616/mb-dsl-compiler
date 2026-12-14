@@ -166,9 +166,22 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
     diagnostics.add(d)
     i += 1
   }
-  let stmts = parse_result.stmts
+  let program = Program::new(parse_result.stmts)
+  let compiled = compile_program(program, src, config)
+  diagnostics.merge(compiled.diagnostics)
+  CompileResult::new(compiled.value, compiled.code, diagnostics, compiled.optimized)
+}
+
+/// 从已解析的 Program 编译，复用统一管线。
+pub fn compile_program(
+  program : Program,
+  source : String,
+  config : CompileConfig,
+) -> CompileResult {
+  let diagnostics = DiagnosticBag::new()
+  let stmts = program.stmts
   let function_table = FunctionTable::from_stmts(stmts)
-  let source_map = SourceMap::from_source(src)
+  let source_map = SourceMap::from_source(source)
   let semantic_report = semantic_check(stmts)
 
   if config.do_check {
@@ -220,4 +233,43 @@ pub fn source_complexity(src : String) -> Int {
   let tokens = tokenize(src)
   let stmts = parse(src)
   tokens.length() + stmts.length()
+}
+
+/// 多文件项目编译结果。
+pub struct ProjectResult {
+  result : CompileResult
+  graph : ModuleGraph
+}
+
+/// 创建项目编译结果。
+pub fn ProjectResult::new(result : CompileResult, graph : ModuleGraph) -> ProjectResult {
+  { result: result, graph: graph }
+}
+
+fn source_for_entry(sources : Array[SourceFile], graph : ModuleGraph, entry : String) -> String {
+  match graph.find(entry) {
+    Some(unit) => {
+      for source in sources {
+        if source.path == unit.file {
+          return source.source
+        }
+      }
+      ""
+    }
+    None => ""
+  }
+}
+
+/// 编译多文件项目：构建模块图、按依赖顺序合并并编译。
+pub fn build_project(
+  sources : Array[SourceFile],
+  entry : String,
+  config : CompileConfig,
+) -> ProjectResult {
+  let graph = build_module_graph(sources)
+  let merged = merge_program(graph, entry)
+  let entry_source = source_for_entry(sources, graph, entry)
+  let result = compile_program(merged.program, entry_source, config)
+  result.diagnostics.merge(graph.diagnostics)
+  ProjectResult::new(result, graph)
 }

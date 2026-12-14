@@ -30,6 +30,13 @@ pub enum DiagnosticCode {
   ArrayElementMismatch
   UnmatchedBracket
   ReturnAnnotationMismatch
+  InvalidPub
+  ExpectedModuleName
+  ExpectedImportName
+  DuplicateModule
+  UnknownImport
+  CircularImport
+  EntryNotFound
   Internal
 }
 
@@ -168,6 +175,41 @@ pub fn DiagnosticCode::return_annotation_mismatch() -> DiagnosticCode {
   ReturnAnnotationMismatch
 }
 
+/// pub 修饰位置无效。
+pub fn DiagnosticCode::invalid_pub() -> DiagnosticCode {
+  InvalidPub
+}
+
+/// 缺少模块名。
+pub fn DiagnosticCode::expected_module_name() -> DiagnosticCode {
+  ExpectedModuleName
+}
+
+/// 缺少导入模块名。
+pub fn DiagnosticCode::expected_import_name() -> DiagnosticCode {
+  ExpectedImportName
+}
+
+/// 模块名重复。
+pub fn DiagnosticCode::duplicate_module() -> DiagnosticCode {
+  DuplicateModule
+}
+
+/// 导入的模块不存在。
+pub fn DiagnosticCode::unknown_import() -> DiagnosticCode {
+  UnknownImport
+}
+
+/// 模块依赖成环。
+pub fn DiagnosticCode::circular_import() -> DiagnosticCode {
+  CircularImport
+}
+
+/// 入口模块不存在。
+pub fn DiagnosticCode::entry_not_found() -> DiagnosticCode {
+  EntryNotFound
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -203,6 +245,13 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     ArrayElementMismatch => "E022"
     UnmatchedBracket => "E023"
     ReturnAnnotationMismatch => "E024"
+    InvalidPub => "E025"
+    ExpectedModuleName => "E026"
+    ExpectedImportName => "E027"
+    DuplicateModule => "E030"
+    UnknownImport => "E031"
+    CircularImport => "E032"
+    EntryNotFound => "E033"
     Internal => "E999"
   }
 }
@@ -247,6 +296,13 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     ArrayElementMismatch => "array elements must have compatible types"
     UnmatchedBracket => "array bracket is unmatched"
     ReturnAnnotationMismatch => "function body type does not match the declared return type"
+    InvalidPub => "'pub' must precede a function or let declaration"
+    ExpectedModuleName => "expected module name after 'module'"
+    ExpectedImportName => "expected module name after 'import'"
+    DuplicateModule => "duplicate module name"
+    UnknownImport => "imported module is not found"
+    CircularImport => "module dependency contains a cycle"
+    EntryNotFound => "entry module is not found"
     Internal => "unclassified diagnostic"
   }
 }
@@ -281,6 +337,13 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E022" => ArrayElementMismatch
     "E023" => UnmatchedBracket
     "E024" => ReturnAnnotationMismatch
+    "E025" => InvalidPub
+    "E026" => ExpectedModuleName
+    "E027" => ExpectedImportName
+    "E030" => DuplicateModule
+    "E031" => UnknownImport
+    "E032" => CircularImport
+    "E033" => EntryNotFound
     _ => Internal
   }
 }
@@ -313,6 +376,13 @@ pub fn render_diagnostic_catalog() -> String {
   "E022  ARRAY_ELEMENT_TYPE   array elements must have compatible types\n" +
   "E023  UNMATCHED_BRACKET    array bracket is unmatched\n" +
   "E024  RETURN_TYPE_MISMATCH function body does not match return annotation\n" +
+  "E025  INVALID_PUB          'pub' must precede a function or let declaration\n" +
+  "E026  EXPECTED_MODULE_NAME expected module name after 'module'\n" +
+  "E027  EXPECTED_IMPORT_NAME expected module name after 'import'\n" +
+  "E030  DUPLICATE_MODULE     duplicate module name\n" +
+  "E031  UNKNOWN_IMPORT       imported module is not found\n" +
+  "E032  CIRCULAR_IMPORT      module dependency contains a cycle\n" +
+  "E033  ENTRY_NOT_FOUND      entry module is not found\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +

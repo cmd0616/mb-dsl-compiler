@@ -4,6 +4,7 @@ import {
   "cmd0616/mb-dsl-compiler" @compiler,
   "moonbitlang/core/env",
   "moonbitlang/core/async/stdio",
+  "moonbitlang/core/async/fs" @fs,
 }
 
 options("allow-experimental-packages": true)

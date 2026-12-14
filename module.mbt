@@ -1,0 +1,247 @@
+// 模块系统：多源文件解析、模块图、依赖解析与代码合并
+
+/// 单个源文件输入。
+pub struct SourceFile {
+  path : String
+  source : String
+}
+
+/// 创建源文件输入。
+pub fn SourceFile::new(path : String, source : String) -> SourceFile {
+  { path: path, source: source }
+}
+
+/// 编译单元：一个源文件对应的模块。
+pub struct ModuleUnit {
+  name : String
+  file : String
+  program : Program
+}
+
+/// 创建编译单元。
+pub fn ModuleUnit::new(name : String, file : String, program : Program) -> ModuleUnit {
+  { name: name, file: file, program: program }
+}
+
+/// 模块图：按依赖优先顺序排列的编译单元与构建诊断。
+pub struct ModuleGraph {
+  units : Array[ModuleUnit]
+  diagnostics : DiagnosticBag
+}
+
+/// 创建模块图。
+pub fn ModuleGraph::new(
+  units : Array[ModuleUnit],
+  diagnostics : DiagnosticBag,
+) -> ModuleGraph {
+  { units: units, diagnostics: diagnostics }
+}
+
+/// 编译单元数量。
+pub fn ModuleGraph::len(self : ModuleGraph) -> Int {
+  self.units.length()
+}
+
+/// 取第 index 个编译单元（依赖优先）。
+pub fn ModuleGraph::unit_at(self : ModuleGraph, index : Int) -> ModuleUnit {
+  if index >= 0 && index < self.units.length() {
+    self.units[index]
+  } else {
+    let empty : Array[Stmt] = []
+    ModuleUnit::new("", "", Program::new(empty))
+  }
+}
+
+/// 模块图构建是否成功。
+pub fn ModuleGraph::success(self : ModuleGraph) -> Bool {
+  !self.diagnostics.has_errors()
+}
+
+/// 按模块名查找编译单元。
+pub fn ModuleGraph::find(self : ModuleGraph, name : String) -> ModuleUnit? {
+  for unit in self.units {
+    if unit.name == name {
+      return Some(unit)
+    }
+  }
+  None
+}
+
+fn basename(path : String) -> String {
+  let chars = path.to_array()
+  let n = chars.length()
+  let mut last = 0
+  let mut i = 0
+  while i < n {
+    if chars[i] == '/' || chars[i] == '\\' {
+      last = i + 1
+    }
+    i += 1
+  }
+  String::from_array(chars[last:n])
+}
+
+fn module_name_from_path(path : String) -> String {
+  let base = basename(path)
+  let chars = base.to_array()
+  let mut end = chars.length()
+  let mut i = chars.length() - 1
+  while i > 0 {
+    if chars[i] == '.' {
+      end = i
+      break
+    }
+    i -= 1
+  }
+  String::from_array(chars[0:end])
+}
+
+fn contains_string(items : Array[String], value : String) -> Bool {
+  for item in items {
+    if item == value {
+      return true
+    }
+  }
+  false
+}
+
+fn find_unit_index(units : Array[ModuleUnit], name : String) -> Int {
+  let mut i = 0
+  while i < units.length() {
+    if units[i].name == name {
+      return i
+    }
+    i += 1
+  }
+  -1
+}
+
+fn dfs_visit(
+  index : Int,
+  units : Array[ModuleUnit],
+  states : Array[Int],
+  order : Array[ModuleUnit],
+  diagnostics : DiagnosticBag,
+) -> Unit {
+  states[index] = 1
+  let imports = units[index].program.imports
+  for import_name in imports {
+    let dep = find_unit_index(units, import_name)
+    if dep >= 0 {
+      if states[dep] == 0 {
+        dfs_visit(dep, units, states, order, diagnostics)
+      } else if states[dep] == 1 {
+        diagnostics.error_at(
+          "E032",
+          "circular module dependency: " + units[index].name + " -> " + import_name,
+          0,
+          units[index].file,
+        )
+      }
+    }
+  }
+  states[index] = 2
+  order.push(units[index])
+}
+
+/// 从源文件集合构建模块图：解析、重名检查、导入解析与拓扑排序。
+pub fn build_module_graph(sources : Array[SourceFile]) -> ModuleGraph {
+  let diagnostics = DiagnosticBag::new()
+  let units : Array[ModuleUnit] = []
+
+  for source in sources {
+    let result = parse_program_with_diagnostics(source.source)
+    let mut j = 0
+    while j < result.diagnostics.len() {
+      let d = result.diagnostics.at(j)
+      diagnostics.add(Diagnostic::at_file(d.severity, d.code, d.message, d.position, source.path))
+      j += 1
+    }
+    if result.diagnostics.has_errors() {
+      continue
+    }
+    let program = result.program
+    let name = if program.has_module() {
+      program.module_name
+    } else {
+      module_name_from_path(source.path)
+    }
+    if find_unit_index(units, name) >= 0 {
+      diagnostics.error_at("E030", "duplicate module name: " + name, 0, source.path)
+      continue
+    }
+    units.push(ModuleUnit::new(name, source.path, program))
+  }
+
+  for unit in units {
+    for import_name in unit.program.imports {
+      if find_unit_index(units, import_name) < 0 {
+        diagnostics.error_at(
+          "E031",
+          "unknown module '" + import_name + "' imported by " + unit.name,
+          0,
+          unit.file,
+        )
+      }
+    }
+  }
+
+  let states : Array[Int] = []
+  let mut k = 0
+  while k < units.length() {
+    states.push(0)
+    k += 1
+  }
+  let order : Array[ModuleUnit] = []
+  let mut i = 0
+  while i < units.length() {
+    if states[i] == 0 {
+      dfs_visit(i, units, states, order, diagnostics)
+    }
+    i += 1
+  }
+
+  ModuleGraph::new(order, diagnostics)
+}
+
+/// 合并结果：单个 Program 与来源模块图。
+pub struct MergeResult {
+  program : Program
+  graph : ModuleGraph
+}
+
+/// 创建合并结果。
+pub fn MergeResult::new(program : Program, graph : ModuleGraph) -> MergeResult {
+  { program: program, graph: graph }
+}
+
+/// 按依赖优先顺序合并所有编译单元的语句。
+pub fn merge_program(graph : ModuleGraph, entry : String) -> MergeResult {
+  let stmts : Array[Stmt] = []
+  let exports : Array[String] = []
+  let imports : Array[String] = []
+  let mut found_entry = false
+  for unit in graph.units {
+    if unit.name == entry {
+      found_entry = true
+    }
+    for stmt in unit.program.stmts {
+      stmts.push(stmt)
+    }
+    for name in unit.program.exports {
+      if !contains_string(exports, name) {
+        exports.push(name)
+      }
+    }
+    for name in unit.program.imports {
+      if !contains_string(imports, name) {
+        imports.push(name)
+      }
+    }
+  }
+  if !found_entry {
+    graph.diagnostics.error("E033", "entry module not found: " + entry, 0)
+  }
+  let program = Program::with_module(entry, imports, stmts, exports)
+  MergeResult::new(program, graph)
+}

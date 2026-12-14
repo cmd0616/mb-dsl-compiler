@@ -6,6 +6,9 @@ priv struct Parser {
   mut pos : Int
   diagnostics : DiagnosticBag
   eof_position : Int
+  mut module_name : String
+  imports : Array[String]
+  exports : Array[String]
 }
 
 /// 解析结果：语句与解析阶段诊断。
@@ -14,9 +17,25 @@ pub struct ParseResult {
   diagnostics : DiagnosticBag
 }
 
+/// 程序解析结果：完整 Program 与解析阶段诊断。
+pub struct ProgramResult {
+  program : Program
+  diagnostics : DiagnosticBag
+}
+
+/// 创建程序解析结果。
+pub fn ProgramResult::new(program : Program, diagnostics : DiagnosticBag) -> ProgramResult {
+  { program: program, diagnostics: diagnostics }
+}
+
 /// 创建解析结果。
 pub fn ParseResult::new(stmts : Array[Stmt], diagnostics : DiagnosticBag) -> ParseResult {
   { stmts: stmts, diagnostics: diagnostics }
+}
+
+/// 从程序解析结果转换为语句解析结果（兼容旧 API）。
+pub fn ParseResult::from_program(result : ProgramResult) -> ParseResult {
+  ParseResult::new(result.program.stmts, result.diagnostics)
 }
 
 /// 解析语句数量。
@@ -35,7 +54,15 @@ fn Parser::new(tokens : Array[Token]) -> Parser {
   } else {
     0
   }
-  { tokens: tokens, pos: 0, diagnostics: DiagnosticBag::new(), eof_position: eof_position }
+  {
+    tokens: tokens,
+    pos: 0,
+    diagnostics: DiagnosticBag::new(),
+    eof_position: eof_position,
+    module_name: "",
+    imports: [],
+    exports: [],
+  }
 }
 
 fn Parser::peek(self : Parser) -> Token {
@@ -93,7 +120,8 @@ fn Parser::expect(self : Parser, kind : TokenKind, code : String, message : Stri
 fn Parser::can_start_stmt(self : Parser) -> Bool {
   let kind = self.peek().kind
   kind == Number || kind == Str || kind == Ident || kind == KwLet || kind == KwIf ||
-  kind == KwFn || kind == KwTrue || kind == KwFalse || kind == LParen || kind == LBracket
+  kind == KwFn || kind == KwTrue || kind == KwFalse || kind == LParen || kind == LBracket ||
+  kind == KwModule || kind == KwImport || kind == KwPub
 }
 
 fn Parser::sync(self : Parser) -> Unit {
@@ -306,6 +334,24 @@ fn parse_expr(p : Parser) -> Expr {
   left
 }
 
+fn parse_module_decl(p : Parser) -> Unit {
+  let _ = p.advance()
+  if p.check(Ident) {
+    p.module_name = p.advance().text
+  } else {
+    p.add_error("E026", "expected module name after 'module'", p.current_position())
+  }
+}
+
+fn parse_import_decl(p : Parser) -> Unit {
+  let _ = p.advance()
+  if p.check(Ident) {
+    p.imports.push(p.advance().text)
+  } else {
+    p.add_error("E027", "expected module name after 'import'", p.current_position())
+  }
+}
+
 fn parse_fn_stmt(p : Parser) -> Stmt {
   let _ = p.advance()
   let mut name = ""
@@ -326,8 +372,25 @@ fn parse_fn_stmt(p : Parser) -> Stmt {
   }
 }
 
+fn is_exportable(stmt : Stmt) -> Bool {
+  match stmt {
+    FunctionDefinition(_, _, _, _) => true
+    Let(_, _, _) => true
+    ExprStmt(_) => false
+  }
+}
+
+fn declared_name(stmt : Stmt) -> String {
+  match stmt {
+    FunctionDefinition(name, _, _, _) => name
+    Let(name, _, _) => name
+    ExprStmt(_) => ""
+  }
+}
+
 fn parse_stmt(p : Parser) -> Stmt {
-  if p.check(KwFn) {
+  let is_pub = p.eat(KwPub)
+  let stmt = if p.check(KwFn) {
     parse_fn_stmt(p)
   } else if p.eat(KwLet) {
     let mut name = ""
@@ -344,14 +407,22 @@ fn parse_stmt(p : Parser) -> Stmt {
     let value = parse_expr(p)
     Stmt::let_typed(name, ty, value)
   } else {
+    if is_pub {
+      p.add_error("E025", "'pub' must precede a function or let declaration", p.current_position())
+    }
     ExprStmt(parse_expr(p))
   }
+  if is_pub && is_exportable(stmt) {
+    let _ = p.exports.push(declared_name(stmt))
+  }
+  stmt
 }
 
-/// 解析 token 序列，返回语句与解析诊断。
-pub fn parse_tokens_with_diagnostics(tokens : Array[Token]) -> ParseResult {
+/// 解析 token 序列，返回完整 Program 与解析诊断。
+pub fn parse_program_tokens_with_diagnostics(tokens : Array[Token]) -> ProgramResult {
   if tokens.length() == 0 {
-    return ParseResult::new([], DiagnosticBag::new())
+    let stmts : Array[Stmt] = []
+    return ProgramResult::new(Program::new(stmts), DiagnosticBag::new())
   }
   let p = Parser::new(tokens)
   let stmts : Array[Stmt] = []
@@ -362,7 +433,13 @@ pub fn parse_tokens_with_diagnostics(tokens : Array[Token]) -> ParseResult {
       continue
     }
     let before = p.pos
-    stmts.push(parse_stmt(p))
+    if p.check(KwModule) {
+      parse_module_decl(p)
+    } else if p.check(KwImport) {
+      parse_import_decl(p)
+    } else {
+      stmts.push(parse_stmt(p))
+    }
     if p.pos == before {
       let _ = p.advance()
     }
@@ -378,7 +455,23 @@ pub fn parse_tokens_with_diagnostics(tokens : Array[Token]) -> ParseResult {
       }
     }
   }
-  ParseResult::new(stmts, p.diagnostics)
+  let program = Program::with_module(p.module_name, p.imports, stmts, p.exports)
+  ProgramResult::new(program, p.diagnostics)
+}
+
+/// 解析 token 序列，返回语句与解析诊断。
+pub fn parse_tokens_with_diagnostics(tokens : Array[Token]) -> ParseResult {
+  ParseResult::from_program(parse_program_tokens_with_diagnostics(tokens))
+}
+
+/// 解析源码字符串，返回完整 Program 与解析诊断。
+pub fn parse_program_with_diagnostics(src : String) -> ProgramResult {
+  parse_program_tokens_with_diagnostics(tokenize(src))
+}
+
+/// 解析源码字符串为完整 Program。
+pub fn parse_program(src : String) -> Program {
+  parse_program_with_diagnostics(src).program
 }
 
 /// 解析 token 序列为语句数组（兼容旧 API）。

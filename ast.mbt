@@ -176,3 +176,41 @@ pub fn Stmt::function_with_return(
 ) -> Stmt {
   FunctionDefinition(name, params, return_type, body)
 }
+
+/// 顶层程序：模块名、导入列表、语句与声明为 pub 的名字。
+pub struct Program {
+  module_name : String
+  imports : Array[String]
+  stmts : Array[Stmt]
+  exports : Array[String]
+}
+
+/// 创建未声明模块的 Program（兼容单文件场景）。
+pub fn Program::new(stmts : Array[Stmt]) -> Program {
+  { module_name: "", imports: [], stmts: stmts, exports: [] }
+}
+
+/// 创建带完整模块信息的 Program。
+pub fn Program::with_module(
+  module_name : String,
+  imports : Array[String],
+  stmts : Array[Stmt],
+  exports : Array[String],
+) -> Program {
+  { module_name: module_name, imports: imports, stmts: stmts, exports: exports }
+}
+
+/// 是否声明了模块名。
+pub fn Program::has_module(self : Program) -> Bool {
+  self.module_name.length() > 0
+}
+
+/// 名称是否声明为 pub。
+pub fn Program::is_export(self : Program, name : String) -> Bool {
+  for item in self.exports {
+    if item == name {
+      return true
+    }
+  }
+  false
+}

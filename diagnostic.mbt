@@ -39,11 +39,23 @@ pub struct Diagnostic {
   code : String
   message : String
   position : Int
+  file : String
 }
 
-/// 创建诊断记录。
+/// 创建诊断记录（无文件来源，兼容单文件场景）。
 pub fn Diagnostic::new(severity : Severity, code : String, message : String, position : Int) -> Diagnostic {
-  { severity: severity, code: code, message: message, position: position }
+  { severity: severity, code: code, message: message, position: position, file: "" }
+}
+
+/// 创建带文件来源的诊断记录。
+pub fn Diagnostic::at_file(
+  severity : Severity,
+  code : String,
+  message : String,
+  position : Int,
+  file : String,
+) -> Diagnostic {
+  { severity: severity, code: code, message: message, position: position, file: file }
 }
 
 /// 判断是否错误级别。
@@ -53,7 +65,12 @@ pub fn Diagnostic::is_error(self : Diagnostic) -> Bool {
 
 /// 格式化为单行文本。
 pub fn Diagnostic::format(self : Diagnostic) -> String {
-  self.severity.name() + "[" + self.code + "]: " + self.message + " @ pos " + self.position.to_string()
+  let at = if self.file.length() > 0 {
+    self.file + ":" + self.position.to_string()
+  } else {
+    "pos " + self.position.to_string()
+  }
+  self.severity.name() + "[" + self.code + "]: " + self.message + " @ " + at
 }
 
 /// 诊断收集器。
@@ -74,6 +91,17 @@ pub fn DiagnosticBag::add(self : DiagnosticBag, item : Diagnostic) -> Unit {
 /// 添加错误。
 pub fn DiagnosticBag::error(self : DiagnosticBag, code : String, message : String, position : Int) -> Unit {
   self.add(Diagnostic::new(Error, code, message, position))
+}
+
+/// 添加带文件来源的错误。
+pub fn DiagnosticBag::error_at(
+  self : DiagnosticBag,
+  code : String,
+  message : String,
+  position : Int,
+  file : String,
+) -> Unit {
+  self.add(Diagnostic::at_file(Error, code, message, position, file))
 }
 
 /// 添加警告。

@@ -25,6 +25,13 @@
 | `E022` | `ARRAY_ELEMENT_TYPE` | Error | 数组元素类型不一致 | 让所有元素类型兼容 |
 | `E023` | `UNMATCHED_BRACKET` | Error | 数组括号不匹配 | 检查 `[` 与 `]` 是否成对 |
 | `E024` | `RETURN_TYPE_MISMATCH` | Error | 函数体类型与返回注解不匹配 | 调整返回注解或函数体类型 |
+| `E025` | `INVALID_PUB` | Error | `pub` 未出现在函数或 let 声明前 | 将 `pub` 移到声明之前 |
+| `E026` | `EXPECTED_MODULE_NAME` | Error | `module` 后缺少模块名 | 补充合法标识符作为模块名 |
+| `E027` | `EXPECTED_IMPORT_NAME` | Error | `import` 后缺少模块名 | 补充要导入的模块名 |
+| `E030` | `DUPLICATE_MODULE` | Error | 多个文件声明了相同模块名 | 保证模块名唯一 |
+| `E031` | `UNKNOWN_IMPORT` | Error | 导入的模块不存在 | 检查模块名或添加对应源文件 |
+| `E032` | `CIRCULAR_IMPORT` | Error | 模块依赖形成环 | 打断循环依赖 |
+| `E033` | `ENTRY_NOT_FOUND` | Error | 指定的入口模块不存在 | 检查入口名或模块声明 |
 | `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
 | `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
 | `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |

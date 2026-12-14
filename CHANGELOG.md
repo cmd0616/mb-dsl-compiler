@@ -4,6 +4,25 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.4.0] - 2026-12-14
+
+### Added
+
+- Module system with `module`, `import` and `pub` declarations across multiple source files.
+- `Program` AST layer carrying module name, imports and public exports without breaking existing `Stmt` APIs.
+- `ModuleGraph` with duplicate-module checks, unknown-import checks, cycle detection and dependency-first topological ordering.
+- `build_project()` for merging multiple modules into one `Program` and compiling with the unified pipeline.
+- Diagnostics `E025`-`E027` and `E030`-`E033` for module syntax and graph errors, with file-origin metadata.
+- `build` CLI command that scans a directory for `.dsl` / `.mbt` sources and accepts an optional entry module.
+- File-aware diagnostics and `parse_program()` / `compile_program()` APIs.
+- Module example under `examples/modules/`.
+
+### Changed
+
+- `Diagnostic` carries an optional source file; existing constructors remain compatible.
+- `compile()` is now built on top of `compile_program()`.
+- Module and CLI versions are unified at `0.4.0`.
+
 ## [0.3.0] - 2026-12-14
 
 ### Added

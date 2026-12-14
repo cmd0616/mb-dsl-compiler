@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.3.0`
+Current version: `0.4.0`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -19,9 +19,10 @@ moon run cmd/main -- eval "let xs : Array[String] = [\"a\", \"b\"]; first(xs)"
 moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(2, 3)"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
+moon run cmd/main -- build ./examples/modules main
 ```
 
-`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。
+`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。
 
 ## 为什么需要它
 
@@ -33,8 +34,9 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 |---|---|
 | `token` | 词法单元定义：`TokenKind` 枚举与 `Token` 结构 |
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
-| `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param`，覆盖 `Array[T]` 与返回注解 |
-| `parser` | 递归下降解析：支持 `Array[T]`、返回注解与错误恢复；旧 API 保持兼容 |
+| `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param` / `Program`，覆盖 `Array[T]`、返回注解与模块信息 |
+| `parser` | 递归下降解析：支持 `Array[T]`、返回注解、`module` / `import` / `pub` 与错误恢复；旧 API 保持兼容 |
+| `module` | 模块系统：源文件解析、模块图、依赖检查、环检测、拓扑排序与多文件合并 |
 | `checker` | 兼容旧 API 的基础检查：零字面量与除法提示 |
 | `semantic` | 语义类型检查：Int/Bool/String/Array[T] 规则、严格注解兼容、数组元素一致性与函数签名 |
 | `source_map` | 语句索引到源码位置的映射 |
@@ -48,7 +50,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `formatter` | AST → 规范化源码文本，覆盖字符串与函数语法 |
 | `visitor` | AST 遍历、统计、变量收集、替换与调用检测 |
 | `codegen` | 代码生成：AST → 可编译 MoonBit 源码，按需输出泛型数组辅助定义 |
-| `compiler` | 统一入口 `compile()`、配置、结果与便捷 API |
+| `compiler` | 统一入口 `compile()`、`compile_program()`、`build_project()`、配置、结果与便捷 API |
 | `error_catalog` | 稳定诊断码目录与说明 |
 | `diagnostic_render` | 行列定位、源码片段与诊断渲染 |
 | `cli` | 命令解析、输出格式、CLI 执行状态与结果渲染 |
@@ -66,9 +68,9 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 ## 语言语法
 
 ```
-程序   := 语句 ( ";" 语句 )*
-语句   := "let" ident [ ":" type ] "=" 表达式
-       | "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
+语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
+       | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
@@ -128,7 +130,7 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 83 tests passed
+moon test                        # 89 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
@@ -150,6 +152,8 @@ bash scripts/verify-codegen.sh   # generated code compiles
 14. 生成代码已通过 MoonBit 编译器验证；优化器采用可组合 pass 管线，支持常量折叠与死绑定消除
 15. 数组字面量与类型注解进入 AST、语义、求值、格式化和代码生成全链路
 16. `Array[T]` 元素类型与函数返回注解进入全链路；显式注解使用严格兼容，Unknown 不再无条件渗透
+17. 模块系统支持 `module` / `import` / `pub`，通过模块图完成依赖解析、环检测与拓扑排序
+18. `build_project()` 把多源文件按依赖顺序合并为单一 Program，诊断携带文件来源
 
 ## License
 
