@@ -5,11 +5,55 @@ fn is_digit(c : Char) -> Bool {
 }
 
 fn is_alpha(c : Char) -> Bool {
-  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
 }
 
 fn is_space(c : Char) -> Bool {
   c == ' ' || c == '\t' || c == '\n' || c == '\r'
+}
+
+fn keyword(text : String) -> TokenKind {
+  match text {
+    "let" => KwLet
+    "if" => KwIf
+    "then" => KwThen
+    "else" => KwElse
+    "fn" => KwFn
+    "true" => KwTrue
+    "false" => KwFalse
+    _ => Ident
+  }
+}
+
+/// 扫描字符串字面量，返回解码后的内容。
+fn scan_string(chars : Array[Char], start : Int) -> (String, Int) {
+  let buf : Array[Char] = []
+  let n = chars.length()
+  let mut i = start + 1
+  while i < n && chars[i] != '"' {
+    if chars[i] == '\\' && i + 1 < n {
+      let escaped = chars[i + 1]
+      if escaped == 'n' {
+        buf.push('\n')
+      } else if escaped == 't' {
+        buf.push('\t')
+      } else if escaped == '"' {
+        buf.push('"')
+      } else if escaped == '\\' {
+        buf.push('\\')
+      } else {
+        buf.push(escaped)
+      }
+      i += 2
+    } else {
+      buf.push(chars[i])
+      i += 1
+    }
+  }
+  if i < n {
+    i += 1
+  }
+  (String::from_array(buf), i)
 }
 
 /// 将源码切分为 Token 数组（末尾附加 Eof）。
@@ -32,19 +76,16 @@ pub fn tokenize(src : String) -> Array[Token] {
       i = j
     } else if is_alpha(c) {
       let mut j = i
-      while j < n && is_alpha(chars[j]) {
+      while j < n && (is_alpha(chars[j]) || is_digit(chars[j])) {
         j += 1
       }
       let text = String::from_array(chars[i:j])
-      let kind = match text {
-        "let" => KwLet
-        "if" => KwIf
-        "then" => KwThen
-        "else" => KwElse
-        _ => Ident
-      }
-      result.push(Token::at(kind, text, i))
+      result.push(Token::at(keyword(text), text, i))
       i = j
+    } else if c == '"' {
+      let (text, next) = scan_string(chars, i)
+      result.push(Token::at(Str, text, i))
+      i = next
     } else {
       let kind = match c {
         '+' => Plus
@@ -53,6 +94,10 @@ pub fn tokenize(src : String) -> Array[Token] {
         '/' => Slash
         '(' => LParen
         ')' => RParen
+        ',' => Comma
+        '[' => LBracket
+        ']' => RBracket
+        ':' => Colon
         '=' => Assign
         ';' => Semicolon
         '>' => Greater

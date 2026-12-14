@@ -16,12 +16,14 @@
 | 类型 | 示例 |
 |---|---|
 | 数字字面量 | `0`、`1`、`42` |
+| 布尔字面量 | `true`、`false` |
+| 字符串字面量 | `"hello"`、`"a\nb"` |
 | 标识符 | `x`、`foo`、`score` |
-| 关键字 | `let`、`if`、`then`、`else` |
+| 关键字 | `let`、`if`、`then`、`else`、`fn` |
 | 运算符 | `+`、`-`、`*`、`/`、`>`、`<`、`=` |
-| 分隔符 | `(`、`)`、`;` |
+| 分隔符 | `(`、`)`、`[`、`]`、`,`、`:`、`;` |
 
-空白字符包括空格、制表符、换行与回车。当前不支持字符串、数组字面量、布尔字面量和注释。
+空白字符包括空格、制表符、换行与回车。字符串字面量支持转义：`\n`、`\t`、`\"`、`\\`。当前不支持注释。
 
 未知字符会产生 `E002 UNKNOWN_CHARACTER` 诊断。
 
@@ -29,20 +31,31 @@
 
 ```text
 程序   := 语句 ( ";" 语句 )*
-语句   := "let" ident "=" 表达式 | 表达式
+语句   := "let" ident [ ":" type ] "=" 表达式
+       | "fn" ident "(" params ")" "=" 表达式
+       | 表达式
+params := ident [ ":" type ] ( "," ident [ ":" type ] )*
+type   := "Int" | "Bool" | "String" | "Array"
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
 加法   := 乘法 ( ( "+" | "-" ) 乘法 )*
 乘法   := 原子 ( ( "*" | "/" ) 原子 )*
-原子   := number | ident | "(" 表达式 ")"
+原子   := number | bool | string | array | ident
+       | ident "(" args ")"
+       | "(" 表达式 ")"
        | "if" 表达式 "then" 表达式 "else" 表达式
+array  := "[" [ 表达式 ( "," 表达式 )* ] "]"
+args   := 表达式 ( "," 表达式 )*
 ```
 
 绑定规则：
 
-- `let` 引入变量绑定，绑定在当前语句之后可见。
-- 比较运算符优先级低于加减法。
-- 乘除法优先级高于加减法。
+- `let` 引入变量绑定，可选类型注解会校验初始值类型。
+- `fn` 定义单表达式函数体；参数可带类型注解，参数只在函数体内可见。
+- 数组字面量要求元素类型兼容；空数组的类型视为 `Array`。
+- 函数签名在语义检查前统一注册，允许在定义之前调用。
+- 函数调用使用 `name(args)`；内置函数优先于自定义函数。
+- 比较运算符优先级低于加减法，乘除法优先级高于加减法。
 - 括号可以改变优先级。
 - `if` 是表达式，必须有 `then` 与 `else` 分支。
 
@@ -53,16 +66,27 @@ v1 的值域与类型规则如下：
 | 表达式 | 类型与结果 |
 |---|---|
 | 数字 | `Int` |
-| 已绑定变量 | 绑定值的类型 |
+| `true` / `false` | `Bool` |
+| 字符串 | `String` |
+| 数组 `[a, b]` | `Array`，元素类型必须兼容 |
+| 已绑定变量 | 绑定值的类型，注解优先 |
 | `+ - * /` | 仅接受 `Int x Int`，结果为 `Int` |
 | `> <` | 仅接受 `Int x Int`，结果为 `Bool` |
 | `if c then a else b` | `c` 必须是 `Bool`，两个分支类型必须一致 |
+| `abs(x)` / `max(x, y)` / `min(x, y)` / `sum(x, y)` | `Int` 参数，结果 `Int` |
+| `len(x)` | `String` 或 `Array` 参数，结果 `Int` |
+| `sum_array(x)` | `Array` 参数，结果 `Int` |
+| `first(x)` / `last(x)` | `Array` 参数，结果为其元素类型 |
 
 未定义变量会产生 `E001`，不再静默按 0 处理。
 除零会产生 `E103`，不再静默返回 0。
 非 Int 操作数参与算术或比较会产生 `E101` / `E102`。
 非 Bool 条件会产生 `E104`，分支类型不一致会产生 `E105`。
 未知运算符会产生 `E106`。
+未知函数会产生 `E017`，调用参数数量不匹配会产生 `E018`。
+函数递归深度超过 32 层会产生 `E019`，避免运行期无限递归。
+
+源码层可直接使用 `abs`、`max`、`min`、`sum`、`sum_array`、`len`、`first`、`last`；`Array` 注解表示元素类型为 `Int` 的数组。
 
 ## 5. 静态检查
 
@@ -83,10 +107,22 @@ v1 的值域与类型规则如下：
 | 变量后缺少赋值号 | `E014` | Error |
 | `if` 缺少 `then` | `E015` | Error |
 | `if` 缺少 `else` | `E016` | Error |
+| 未知函数 | `E017` | Error |
+| 调用参数数量不匹配 | `E018` | Error |
+| 调用深度超限 | `E019` | Error |
+| 未知类型注解 | `E020` | Error |
+| 注解与值类型不匹配 | `E021` | Error |
+| 数组元素类型不一致 | `E022` | Error |
+| 数组括号不匹配 | `E023` | Error |
+| 运算/调用参数类型不匹配 | `E101` / `E102` | Error |
+| 除零 | `E103` | Error |
+| 条件不是 Bool | `E104` | Error |
+| 分支类型不一致 | `E105` | Error |
+| 未知运算符 | `E106` | Error |
 
 `warning` 与 `info` 不阻断求值；`error` 阻断优化并影响 `CompileResult::success()`。
 
-解析器采用同步恢复：遇到语句间缺失分号时，会记录 `E011`，尽量停在下一个可开始语句的 token（`let`、`if`、数字、标识符、`(`）继续解析；未知字符记为 `E002` 后跳过；括号问题记为 `E003`。所有诊断位置来自 Token 的源码字符偏移，经行列渲染后可定位到具体行和列。
+解析器采用同步恢复：遇到语句间缺失分号时，会记录 `E011`，尽量停在下一个可开始语句的 token（`let`、`fn`、`if`、数字、字符串、标识符、`(`）继续解析；未知字符记为 `E002` 后跳过；括号问题记为 `E003`。所有诊断位置来自 Token 的源码字符偏移，经行列渲染后可定位到具体行和列。
 
 ## 6. 编译配置
 
@@ -98,6 +134,18 @@ v1 的值域与类型规则如下：
 | `fast()` | 否 | 否 | 快速求值 |
 | `check_only()` | 是 | 否 | 只检查 |
 | `optimize_only()` | 否 | 是 | 只优化 |
+| `with_passes(passes)` | 是 | 是 | 自定义优化 pass 序列 |
+
+优化器由可组合的 pass 序列驱动，默认顺序为：
+
+| Pass | 名称 | 作用 |
+|---|---|---|
+| 常量折叠 | `constant-folding` | 对算术、比较和条件表达式做保类型折叠，并递归折叠调用实参 |
+| 死绑定消除 | `dead-let-elimination` | 删除后续不再使用的 `let`，保留作为程序最终值的绑定 |
+
+`OptimizeStats` 分别统计 `folded`、`simplified`、`eliminated`，`changed()` 汇总是否发生过优化。
+
+代码生成器只输出实际使用到的内置函数辅助定义，并根据轻量类型推断在字符串版与数组版 `len` 之间选择；生成结果已通过 MoonBit 编译器验证。
 
 ## 7. CLI 契约
 
@@ -107,7 +155,11 @@ v1 的值域与类型规则如下：
 moon run cmd/main -- --help
 moon run cmd/main -- version
 moon run cmd/main -- eval "1 + 2 * 3" --json
-moon run cmd/main -- check "x + 1"
+moon run cmd/main -- eval "max(3, 9)"
+moon run cmd/main -- eval "sum_array([1, 2, 3])"
+moon run cmd/main -- eval "let x : Int = 2 + 3; x"
+moon run cmd/main -- eval "fn double(x) = x * 2; double(21)"
+moon run cmd/main -- check "missing(1)"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
 ```
@@ -124,9 +176,8 @@ moon run cmd/main -- format "let x=1+2;x"
 
 v1 不承诺以下能力：
 
-- 字符串、数组、布尔字面量
-- 函数定义与调用
-- 类型推导
+- 泛型数组元素类型与复合类型注解
+- 类型推导的完整 Hindley-Milner 实现
 - 模块系统
 - 真实 wasm/wasm-gc 后端产物
 - 稳定 ABI 或外部插件协议

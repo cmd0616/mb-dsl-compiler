@@ -3,12 +3,21 @@
 /// 函数定义：名称 + 参数列表 + 函数体。
 pub struct FunctionDef {
   name : String
-  params : Array[String]
+  params : Array[Param]
   body : Expr
 }
 
-/// 创建函数定义。
+/// 创建函数定义（无注解参数，兼容旧 API）。
 pub fn FunctionDef::new(name : String, params : Array[String], body : Expr) -> FunctionDef {
+  let typed : Array[Param] = []
+  for param in params {
+    typed.push(Param::untyped(param))
+  }
+  { name: name, params: typed, body: body }
+}
+
+/// 创建带注解参数的函数定义。
+pub fn FunctionDef::typed(name : String, params : Array[Param], body : Expr) -> FunctionDef {
   { name: name, params: params, body: body }
 }
 
@@ -25,6 +34,20 @@ pub struct FunctionTable {
 /// 创建空函数表。
 pub fn FunctionTable::new() -> FunctionTable {
   { functions: Map([]) }
+}
+
+/// 从语句数组构建函数表。
+pub fn FunctionTable::from_stmts(stmts : Array[Stmt]) -> FunctionTable {
+  let table = FunctionTable::new()
+  for stmt in stmts {
+    match stmt {
+      FunctionDefinition(name, params, body) => {
+        table.register(FunctionDef::typed(name, params, body))
+      }
+      _ => ()
+    }
+  }
+  table
 }
 
 /// 注册函数。
@@ -78,7 +101,12 @@ pub fn CallSite::arg_count(self : CallSite) -> Int {
 /// 递归收集表达式中的所有函数调用名。
 pub fn collect_calls(expr : Expr, result : Array[String]) -> Unit {
   match expr {
-    Num(_) | BoolLit(_) | Var(_) => ()
+    Num(_) | BoolLit(_) | StringLit(_) | Var(_) => ()
+    ArrayLit(items) => {
+      for item in items {
+        collect_calls(item, result)
+      }
+    }
     Binary(_, lhs, rhs) => {
       collect_calls(lhs, result)
       collect_calls(rhs, result)
@@ -92,6 +120,12 @@ pub fn collect_calls(expr : Expr, result : Array[String]) -> Unit {
       collect_calls(then_e, result)
       collect_calls(else_e, result)
     }
+    Call(name, args) => {
+      result.push(name)
+      for arg in args {
+        collect_calls(arg, result)
+      }
+    }
   }
 }
 
@@ -100,8 +134,9 @@ pub fn calls_in(stmts : Array[Stmt]) -> Array[String] {
   let result : Array[String] = []
   for stmt in stmts {
     match stmt {
-      Let(_, value) => collect_calls(value, result)
+      Let(_, _, value) => collect_calls(value, result)
       ExprStmt(expr) => collect_calls(expr, result)
+      FunctionDefinition(_, _, body) => collect_calls(body, result)
     }
   }
   let unique : Array[String] = []
@@ -119,11 +154,11 @@ pub fn calls_in(stmts : Array[Stmt]) -> Array[String] {
   unique
 }
 
-/// 函数依赖检查：所有调用是否都有定义。
+/// 函数依赖检查：所有调用是否都有定义或属于内置函数。
 pub fn all_defined(stmts : Array[Stmt], table : FunctionTable) -> Bool {
   let calls = calls_in(stmts)
   for name in calls {
-    if !table.has(name) {
+    if !is_builtin(name) && !table.has(name) {
       return false
     }
   }

@@ -1,5 +1,6 @@
 // 类型化求值器：基于 Value 类型系统的增强求值
 // 第三阶段：所有运行时错误进入 DiagnosticBag，不再静默降级。
+// 第四阶段：字符串、内置函数与自定义函数进入正式求值主路径。
 
 /// 求值环境：变量名到 Value 的映射。
 pub struct ValueEnv {
@@ -50,10 +51,132 @@ pub fn EvalOutcome::success(self : EvalOutcome) -> Bool {
   !self.diagnostics.has_errors()
 }
 
-fn eval_expr_diag(expr : Expr, env : ValueEnv, diagnostics : DiagnosticBag, position : Int) -> Value {
+fn call_depth_limit() -> Int {
+  32
+}
+
+fn builtin_expected_type(name : String, index : Int) -> String {
+  match name {
+    "len" => "Unknown"
+    "first" => "Array"
+    "last" => "Array"
+    "sum_array" => "Array"
+    _ => if index >= 0 { "Int" } else { "Int" }
+  }
+}
+
+fn validate_builtin_args(
+  name : String,
+  args : Array[Value],
+  diagnostics : DiagnosticBag,
+  position : Int,
+) -> Unit {
+  let mut i = 0
+  while i < args.length() {
+    let arg = args[i]
+    let expected = builtin_expected_type(name, i)
+    let mut ok = true
+    if expected == "Int" {
+      ok = arg.matches(ValueKind::int_type())
+    } else if expected == "Array" {
+      ok = arg.matches(ValueKind::array_type())
+    } else {
+      ok = arg.matches(ValueKind::array_type()) || arg.matches(ValueKind::string_type())
+    }
+    if !ok {
+      diagnostics.error(
+        if i == 0 { "E101" } else { "E102" },
+        "function '" + name + "' argument " + (i + 1).to_string() +
+          " expects " + expected + ", got " + arg.kind().name(),
+        position,
+      )
+    }
+    i += 1
+  }
+}
+
+fn eval_args(
+  args : Array[Expr],
+  env : ValueEnv,
+  diagnostics : DiagnosticBag,
+  funcs : FunctionTable,
+  position : Int,
+  depth : Int,
+) -> Array[Value] {
+  let values : Array[Value] = []
+  for arg in args {
+    values.push(eval_expr_diag(arg, env, diagnostics, position, funcs, depth))
+  }
+  values
+}
+
+fn eval_call_diag(
+  name : String,
+  args : Array[Expr],
+  env : ValueEnv,
+  diagnostics : DiagnosticBag,
+  funcs : FunctionTable,
+  position : Int,
+  depth : Int,
+) -> Value {
+  let values = eval_args(args, env, diagnostics, funcs, position, depth)
+  if depth >= call_depth_limit() {
+    diagnostics.error("E019", "call depth exceeded in function: " + name, position)
+    return Value::int(0)
+  }
+  let arity = builtin_arity(name)
+  if arity >= 0 {
+    if arity != values.length() {
+      diagnostics.error(
+        "E018",
+        "function '" + name + "' expects " + arity.to_string() +
+          " arguments, got " + values.length().to_string(),
+        position,
+      )
+      return Value::int(0)
+    }
+    validate_builtin_args(name, values, diagnostics, position)
+    return call_builtin(name, values)
+  }
+  match funcs.lookup(name) {
+    Some(func) => {
+      if func.params.length() != values.length() {
+        diagnostics.error(
+          "E018",
+          "function '" + name + "' expects " + func.params.length().to_string() +
+            " arguments, got " + values.length().to_string(),
+          position,
+        )
+        return Value::int(0)
+      }
+      let local_scope = ValueEnv::new()
+      let mut i = 0
+      while i < func.params.length() {
+        local_scope.set(func.params[i].name, values[i])
+        i += 1
+      }
+      eval_expr_diag(func.body, local_scope, diagnostics, position, funcs, depth + 1)
+    }
+    None => {
+      diagnostics.error("E017", "unknown function: " + name, position)
+      Value::int(0)
+    }
+  }
+}
+
+fn eval_expr_diag(
+  expr : Expr,
+  env : ValueEnv,
+  diagnostics : DiagnosticBag,
+  position : Int,
+  funcs : FunctionTable,
+  depth : Int,
+) -> Value {
   match expr {
     Num(n) => Value::int(n)
     BoolLit(b) => Value::bool(b)
+    StringLit(text) => Value::string(text)
+    ArrayLit(items) => Value::array(eval_args(items, env, diagnostics, funcs, position, depth))
     Var(name) => {
       match env.get(name) {
         Some(v) => v
@@ -64,8 +187,8 @@ fn eval_expr_diag(expr : Expr, env : ValueEnv, diagnostics : DiagnosticBag, posi
       }
     }
     Binary(op, lhs, rhs) => {
-      let lv = eval_expr_diag(lhs, env, diagnostics, position)
-      let rv = eval_expr_diag(rhs, env, diagnostics, position)
+      let lv = eval_expr_diag(lhs, env, diagnostics, position, funcs, depth)
+      let rv = eval_expr_diag(rhs, env, diagnostics, position, funcs, depth)
       if !lv.matches(ValueKind::int_type()) {
         diagnostics.error(
           "E101",
@@ -105,8 +228,8 @@ fn eval_expr_diag(expr : Expr, env : ValueEnv, diagnostics : DiagnosticBag, posi
       }
     }
     Compare(op, lhs, rhs) => {
-      let lv = eval_expr_diag(lhs, env, diagnostics, position)
-      let rv = eval_expr_diag(rhs, env, diagnostics, position)
+      let lv = eval_expr_diag(lhs, env, diagnostics, position, funcs, depth)
+      let rv = eval_expr_diag(rhs, env, diagnostics, position, funcs, depth)
       if !lv.matches(ValueKind::int_type()) {
         diagnostics.error(
           "E101",
@@ -133,7 +256,7 @@ fn eval_expr_diag(expr : Expr, env : ValueEnv, diagnostics : DiagnosticBag, posi
       }
     }
     If(cond, then_e, else_e) => {
-      let cv = eval_expr_diag(cond, env, diagnostics, position)
+      let cv = eval_expr_diag(cond, env, diagnostics, position, funcs, depth)
       if !cv.matches(ValueKind::bool_type()) {
         diagnostics.error(
           "E104",
@@ -142,24 +265,39 @@ fn eval_expr_diag(expr : Expr, env : ValueEnv, diagnostics : DiagnosticBag, posi
         )
       }
       if cv.as_bool() {
-        eval_expr_diag(then_e, env, diagnostics, position)
+        eval_expr_diag(then_e, env, diagnostics, position, funcs, depth)
       } else {
-        eval_expr_diag(else_e, env, diagnostics, position)
+        eval_expr_diag(else_e, env, diagnostics, position, funcs, depth)
       }
     }
+    Call(name, args) => eval_call_diag(name, args, env, diagnostics, funcs, position, depth)
   }
+}
+
+fn eval_value_in(expr : Expr, env : ValueEnv, funcs : FunctionTable) -> Value {
+  let diagnostics = DiagnosticBag::new()
+  eval_expr_diag(expr, env, diagnostics, 0, funcs, 0)
 }
 
 /// 在环境中求值表达式，返回 Value（兼容旧 API，错误按中性值处理）。
 pub fn eval_value(expr : Expr, env : ValueEnv) -> Value {
-  let diagnostics = DiagnosticBag::new()
-  eval_expr_diag(expr, env, diagnostics, 0)
+  eval_value_in(expr, env, FunctionTable::new())
 }
 
 /// 在环境中求值表达式，返回带诊断的结果。
 pub fn eval_value_with_diagnostics(expr : Expr, env : ValueEnv, position : Int) -> EvalOutcome {
+  eval_value_with_functions(expr, env, FunctionTable::new(), position)
+}
+
+/// 使用函数表在环境中求值表达式，返回带诊断的结果。
+pub fn eval_value_with_functions(
+  expr : Expr,
+  env : ValueEnv,
+  funcs : FunctionTable,
+  position : Int,
+) -> EvalOutcome {
   let diagnostics = DiagnosticBag::new()
-  let value = eval_expr_diag(expr, env, diagnostics, position)
+  let value = eval_expr_diag(expr, env, diagnostics, position, funcs, 0)
   EvalOutcome::new(value, diagnostics)
 }
 
@@ -170,6 +308,15 @@ pub fn eval_value_stmts(stmts : Array[Stmt]) -> Value {
 
 /// 执行语句数组，返回带诊断的结果。
 pub fn eval_value_stmts_with_diagnostics(stmts : Array[Stmt], source_map : SourceMap) -> EvalOutcome {
+  eval_value_stmts_with_functions(stmts, source_map, FunctionTable::from_stmts(stmts))
+}
+
+/// 使用显式函数表执行语句数组，返回带诊断的结果。
+pub fn eval_value_stmts_with_functions(
+  stmts : Array[Stmt],
+  source_map : SourceMap,
+  funcs : FunctionTable,
+) -> EvalOutcome {
   let env = ValueEnv::new()
   let diagnostics = DiagnosticBag::new()
   let mut last = Value::int(0)
@@ -177,25 +324,18 @@ pub fn eval_value_stmts_with_diagnostics(stmts : Array[Stmt], source_map : Sourc
   for stmt in stmts {
     let position = source_map.position_of(statement)
     match stmt {
-      Let(name, value) => {
-        let outcome = eval_value_with_diagnostics(value, env, position)
+      Let(name, _, value) => {
+        let outcome = eval_value_with_functions(value, env, funcs, position)
         last = outcome.value
         env.set(name, last)
-        let mut i = 0
-        while i < outcome.diagnostics.len() {
-          diagnostics.add(outcome.diagnostics.at(i))
-          i += 1
-        }
+        diagnostics.merge(outcome.diagnostics)
       }
       ExprStmt(expr) => {
-        let outcome = eval_value_with_diagnostics(expr, env, position)
+        let outcome = eval_value_with_functions(expr, env, funcs, position)
         last = outcome.value
-        let mut i = 0
-        while i < outcome.diagnostics.len() {
-          diagnostics.add(outcome.diagnostics.at(i))
-          i += 1
-        }
+        diagnostics.merge(outcome.diagnostics)
       }
+      FunctionDefinition(_, _, _) => ()
     }
     statement += 1
   }
@@ -211,21 +351,32 @@ pub fn eval_value_source(src : String) -> Value {
 /// 执行语句并返回环境快照（变量名列表和值列表）。
 pub fn eval_with_trace(stmts : Array[Stmt]) -> (ValueEnv, Array[String]) {
   let env = ValueEnv::new()
+  let funcs = FunctionTable::from_stmts(stmts)
   let bindings : Array[String] = []
   for stmt in stmts {
     match stmt {
-      Let(name, value) => {
-        let v = eval_value(value, env)
+      Let(name, _, value) => {
+        let v = eval_value_in(value, env, funcs)
         env.set(name, v)
         bindings.push(name + "=" + v.to_text())
       }
       ExprStmt(expr) => {
-        let v = eval_value(expr, env)
+        let v = eval_value_in(expr, env, funcs)
         bindings.push("result=" + v.to_text())
       }
+      FunctionDefinition(_, _, _) => ()
     }
   }
   (env, bindings)
+}
+
+fn call_result_type(name : String) -> String {
+  match name {
+    "len" => "Int"
+    "first" => "Unknown"
+    "last" => "Unknown"
+    _ => "Int"
+  }
 }
 
 /// 类型推断：返回表达式的静态类型名（兼容旧 API）。
@@ -233,6 +384,8 @@ pub fn infer_type(expr : Expr, env : ValueEnv) -> String {
   match expr {
     Num(_) => "Int"
     BoolLit(_) => "Bool"
+    StringLit(_) => "String"
+    ArrayLit(_) => "Array"
     Var(name) => {
       match env.get(name) {
         Some(v) => v.kind().name()
@@ -242,5 +395,6 @@ pub fn infer_type(expr : Expr, env : ValueEnv) -> String {
     Binary(_, _, _) => "Int"
     Compare(_, _, _) => "Bool"
     If(_, then_e, _) => infer_type(then_e, env)
+    Call(name, _) => call_result_type(name)
   }
 }

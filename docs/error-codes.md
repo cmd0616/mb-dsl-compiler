@@ -17,6 +17,13 @@
 | `E014` | `EXPECTED_ASSIGN` | Error | 变量名后缺少赋值号 | 补上 `=` |
 | `E015` | `EXPECTED_THEN` | Error | `if` 缺少 `then` | 补上 `then` 分支 |
 | `E016` | `EXPECTED_ELSE` | Error | `if` 缺少 `else` | 补上 `else` 分支 |
+| `E017` | `UNKNOWN_FUNCTION` | Error | 调用了未定义函数 | 先定义函数或改用内置函数 |
+| `E018` | `CALL_ARITY_MISMATCH` | Error | 调用参数数量不匹配，或函数语法缺少 `(` / `)` | 检查形参与实参数量及括号 |
+| `E019` | `CALL_DEPTH_EXCEEDED` | Error | 函数递归深度超过 32 层 | 消除递归或改写为迭代表达式 |
+| `E020` | `UNKNOWN_TYPE` | Error | 类型注解无法识别 | 使用 `Int` / `Bool` / `String` / `Array` |
+| `E021` | `ANNOTATION_MISMATCH` | Error | 值与类型注解不匹配 | 调整注解或初始值类型 |
+| `E022` | `ARRAY_ELEMENT_TYPE` | Error | 数组元素类型不一致 | 让所有元素类型兼容 |
+| `E023` | `UNMATCHED_BRACKET` | Error | 数组括号不匹配 | 检查 `[` 与 `]` 是否成对 |
 | `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
 | `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
 | `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |

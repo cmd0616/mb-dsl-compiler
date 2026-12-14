@@ -1,4 +1,4 @@
-// 静态检查器：变量定义检查 + 除零常量检测
+// 静态检查器（兼容旧 API）：基础提示与未定义变量检查。
 
 /// 检查结果。
 #derive(Eq)
@@ -24,6 +24,12 @@ fn check_expr(expr : Expr, defined : Map[String, Bool], errors : Array[String]) 
       }
     }
     BoolLit(_) => ()
+    StringLit(_) => ()
+    ArrayLit(items) => {
+      for item in items {
+        check_expr(item, defined, errors)
+      }
+    }
     Var(name) => {
       if !defined.get(name).unwrap_or(false) {
         errors.push("undefined variable: " + name)
@@ -45,6 +51,11 @@ fn check_expr(expr : Expr, defined : Map[String, Bool], errors : Array[String]) 
       check_expr(then_e, defined, errors)
       check_expr(else_e, defined, errors)
     }
+    Call(_, args) => {
+      for arg in args {
+        check_expr(arg, defined, errors)
+      }
+    }
   }
 }
 
@@ -54,11 +65,12 @@ pub fn check(stmts : Array[Stmt]) -> CheckReport {
   let defined : Map[String, Bool] = Map([])
   for stmt in stmts {
     match stmt {
-      Let(name, value) => {
+      Let(name, _, value) => {
         check_expr(value, defined, report.errors)
         defined[name] = true
       }
       ExprStmt(expr) => check_expr(expr, defined, report.errors)
+      FunctionDefinition(name, _, _) => defined[name] = true
     }
   }
   report

@@ -19,6 +19,14 @@ pub enum TokenKind {
   KwIf
   KwThen
   KwElse
+  KwFn
+  KwTrue
+  KwFalse
+  Comma
+  LBracket
+  RBracket
+  Colon
+  Str
   Eof
 }
 
@@ -30,6 +38,26 @@ pub fn TokenKind::number() -> TokenKind {
 /// 构造 Ident 类型。
 pub fn TokenKind::ident() -> TokenKind {
   Ident
+}
+
+/// 构造字符串字面量类型。
+pub fn TokenKind::string_lit() -> TokenKind {
+  Str
+}
+
+/// 构造数组起始括号类型。
+pub fn TokenKind::array_start() -> TokenKind {
+  LBracket
+}
+
+/// 构造数组结束括号类型。
+pub fn TokenKind::array_end() -> TokenKind {
+  RBracket
+}
+
+/// 构造冒号类型。
+pub fn TokenKind::colon() -> TokenKind {
+  Colon
 }
 
 /// 构造 Eof 类型。

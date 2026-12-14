@@ -1,5 +1,7 @@
 # mb-dsl-compiler
 
+Current version: `0.2.0`
+
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
 ## 快速开始
@@ -9,6 +11,10 @@ moon check
 moon test
 moon run cmd/main -- --help
 moon run cmd/main -- eval "1 + 2 * 3" --json
+moon run cmd/main -- eval "max(3, 9)"
+moon run cmd/main -- eval "fn double(x) = x * 2; double(21)"
+moon run cmd/main -- eval "sum_array([1, 2, 3])"
+moon run cmd/main -- eval "let x : Int = 2 + 3; x"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
 ```
@@ -25,22 +31,21 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 |---|---|
 | `token` | 词法单元定义：`TokenKind` 枚举与 `Token` 结构 |
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
-| `ast` | 抽象语法树：`Expr` / `Stmt` 节点与公开构造入口 |
-| `parser` | 递归下降解析：`parse_tokens_with_diagnostics()` 提供错误恢复与解析诊断；`parse_tokens()` / `parse()` 保持兼容 |
+| `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param`，覆盖数组与类型注解 |
+| `parser` | 递归下降解析：支持数组、类型注解与错误恢复；`parse_tokens()` / `parse()` 保持兼容 |
 | `checker` | 兼容旧 API 的基础检查：零字面量与除法提示 |
-| `semantic` | 语义类型检查：Int/Bool 规则、未定义变量、除零、分支类型 |
+| `semantic` | 语义类型检查：Int/Bool/String/Array 规则、注解校验、数组元素一致性与函数签名 |
 | `source_map` | 语句索引到源码位置的映射 |
-| `eval_value` | 类型化求值器；带诊断求值，不再静默吞掉语义错误 |
 | `diagnostic` | 结构化诊断：`Severity` / `Diagnostic` / `DiagnosticBag`，`from_report()` 保留分级 |
 | `value` | 类型化运行时值：`Int` / `Bool` / `Array` / `String` |
-| `eval` | 基于 `Map[String, Int]` 的简单解释器 |
-| `eval_value` | 类型化求值器，`compile()` 的求值后端 |
-| `builtin` | 内置函数表与数学、数组函数派发 |
-| `function` | 函数定义表、调用点与依赖校验 |
-| `optimizer` | 常量折叠、表达式简化与优化统计 |
-| `formatter` | AST → 规范化源码文本 |
-| `visitor` | AST 遍历、统计、变量收集与替换 |
-| `codegen` | 代码生成：AST → MoonBit `fn main()` 源码 |
+| `eval` | 基于 `Map[String, Int]` 的旧版整数解释器 |
+| `eval_value` | 类型化求值主后端；带诊断求值，支持数组、内置函数、自定义函数与递归深度保护 |
+| `builtin` | 内置函数表与数学、字符串、数组函数派发，含 `sum_array` |
+| `function` | 函数定义表、调用点收集、依赖校验与编译期注册 |
+| `optimizer` | 可组合优化 pass：保类型常量折叠、死绑定消除与优化统计 |
+| `formatter` | AST → 规范化源码文本，覆盖字符串与函数语法 |
+| `visitor` | AST 遍历、统计、变量收集、替换与调用检测 |
+| `codegen` | 代码生成：AST → 可编译 MoonBit 源码，按需输出内置函数辅助定义 |
 | `compiler` | 统一入口 `compile()`、配置、结果与便捷 API |
 | `error_catalog` | 稳定诊断码目录与说明 |
 | `diagnostic_render` | 行列定位、源码片段与诊断渲染 |
@@ -51,17 +56,27 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 - [架构设计](docs/architecture.md)
 - [语言规范 v1](docs/language-spec-v1.md)
 - [诊断码目录](docs/error-codes.md)
+- [测试矩阵](docs/test-matrix.md)
+- [基准说明](docs/benchmarks.md)
+- [贡献指南](CONTRIBUTING.md)
+- [变更日志](CHANGELOG.md)
 
 ## 语言语法
 
 ```
 程序   := 语句 ( ";" 语句 )*
-语句   := "let" ident "=" 表达式 | 表达式
+语句   := "let" ident [ ":" type ] "=" 表达式
+       | "fn" ident "(" params ")" "=" 表达式 | 表达式
+params := ident [ ":" type ] ( "," ident [ ":" type ] )*
+type   := "Int" | "Bool" | "String" | "Array"
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
 加法   := 乘法 ( ( "+" | "-" ) 乘法 )*
 乘法   := 原子 ( ( "*" | "/" ) 原子 )*
-原子   := number | ident | "(" 表达式 ")" | "if" 表达式 "then" 表达式 "else" 表达式
+原子   := number | bool | string | array | ident | ident "(" args ")"
+       | "(" 表达式 ")" | "if" 表达式 "then" 表达式 "else" 表达式
+array  := "[" [ 表达式 ( "," 表达式 )* ] "]"
+args   := 表达式 ( "," 表达式 )*
 ```
 
 ## 使用示例
@@ -109,8 +124,9 @@ let code = generate_source("let x = 1 + 2")
 ## 验证
 
 ```powershell
-moon check   # 0 errors, 0 warnings
-moon test    # 25 tests passed
+moon check                       # 0 errors, 0 warnings
+moon test                        # 79 tests passed
+bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
 ## 技术深度
@@ -125,6 +141,11 @@ moon test    # 25 tests passed
 8. token 边界检查覆盖空源码、未知字符与括号不匹配
 9. 常量折叠优化器在 AST 上工作，并通过 `OptimizeStats` 记录优化效果
 10. 工厂函数模式解决 MoonBit 枚举可见性问题
+11. 类型化求值器支持 Bool/String 字面量、内置函数与自定义函数调用
+12. 调用链具备未知函数、参数数量与递归深度三类稳定诊断
+13. 代码生成会按需输出内置函数辅助定义，并向 MoonBit 源码映射函数调用
+14. 生成代码已通过 MoonBit 编译器验证；优化器采用可组合 pass 管线，支持常量折叠与死绑定消除
+15. 数组字面量与类型注解进入 AST、语义、求值、格式化和代码生成全链路
 
 ## License
 

@@ -81,7 +81,7 @@ test "内置函数表：注册与查询" {
   let table = @mb-dsl-compiler.BuiltinTable::new()
   assert_eq(table.has("abs"), true)
   assert_eq(table.has("unknown"), false)
-  assert_eq(table.count(), 7)
+  assert_eq(table.count(), 8)
   assert_eq(table.at(0), "abs")
 }
 
@@ -236,4 +236,217 @@ test "边界输入：括号不匹配" {
   let unmatched = @mb-dsl-compiler.compile("1 + 2)", @mb-dsl-compiler.CompileConfig::fast())
   assert_eq(unmatched.success(), false)
   assert_eq(unmatched.diagnostics.format_all().contains("unmatched parenthesis"), true)
+}
+
+test "第四阶段：Bool 与字符串字面量端到端" {
+  let boolean = @mb-dsl-compiler.compile("true", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(boolean.success(), true)
+  assert_eq(boolean.value.to_text(), "true")
+
+  let text = @mb-dsl-compiler.compile("\"hello\"", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(text.success(), true)
+  assert_eq(text.value.to_text(), "hello")
+
+  let escaped = @mb-dsl-compiler.compile("\"a\\nb\"", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(escaped.value.to_text().contains("\n"), true)
+}
+
+test "第四阶段：自定义函数定义与调用" {
+  let result = @mb-dsl-compiler.compile(
+    "fn double(x) = x * 2; double(21)",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(result.success(), true)
+  assert_eq(result.value.as_int(), 42)
+  assert_eq(result.code.contains("fn double"), true)
+  assert_eq(result.code.contains("double(21)"), true)
+}
+
+test "第四阶段：函数前向调用" {
+  let result = @mb-dsl-compiler.compile(
+    "later(2); fn later(x) = x + 1",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(result.success(), true)
+  assert_eq(result.value.as_int(), 3)
+}
+
+test "第四阶段：内置函数端到端" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let abs = @mb-dsl-compiler.compile("abs(0 - 7)", config)
+  assert_eq(abs.success(), true)
+  assert_eq(abs.value.as_int(), 7)
+
+  let maximum = @mb-dsl-compiler.compile("max(3, 9)", config)
+  assert_eq(maximum.success(), true)
+  assert_eq(maximum.value.as_int(), 9)
+
+  let length = @mb-dsl-compiler.compile("len(\"hello\")", config)
+  assert_eq(length.success(), true)
+  assert_eq(length.value.as_int(), 5)
+
+  let code = @mb-dsl-compiler.generate_source("max(1, 2)")
+  assert_eq(code.contains("fn mb_max"), true)
+  assert_eq(code.contains("mb_max(1, 2)"), true)
+}
+
+test "第四阶段：调用错误诊断" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let unknown = @mb-dsl-compiler.compile("missing(1)", config)
+  assert_eq(unknown.success(), false)
+  assert_eq(unknown.diagnostics.format_all().contains("E017"), true)
+
+  let arity = @mb-dsl-compiler.compile("max(1)", config)
+  assert_eq(arity.success(), false)
+  assert_eq(arity.diagnostics.format_all().contains("E018"), true)
+
+  assert_eq(@mb-dsl-compiler.DiagnosticCode::from_text("E019").description().contains("depth"), true)
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E017"), true)
+}
+
+test "第四阶段：递归调用深度保护" {
+  let table = @mb-dsl-compiler.FunctionTable::new()
+  table.register(@mb-dsl-compiler.FunctionDef::new(
+    "loop",
+    ["x"],
+    @mb-dsl-compiler.Expr::call("loop", [@mb-dsl-compiler.Expr::variable("x")]),
+  ))
+  let outcome = @mb-dsl-compiler.eval_value_with_functions(
+    @mb-dsl-compiler.Expr::call("loop", [@mb-dsl-compiler.Expr::num(1)]),
+    @mb-dsl-compiler.ValueEnv::new(),
+    table,
+    0,
+  )
+  assert_eq(outcome.success(), false)
+  assert_eq(outcome.diagnostics.format_all().contains("E019"), true)
+}
+
+test "第四阶段：格式化器与遍历器覆盖新节点" {
+  let compact = @mb-dsl-compiler.format_source(
+    "fn add(x) = x + 1; add(2)",
+    @mb-dsl-compiler.FormatOptions::compact(),
+  )
+  assert_eq(compact.contains("fn add(x) = x+1"), true)
+  assert_eq(compact.contains("add(2)"), true)
+
+  let text = @mb-dsl-compiler.Expr::string("hi")
+  assert_eq(@mb-dsl-compiler.is_literal(text), true)
+  assert_eq(@mb-dsl-compiler.node_count(text), 1)
+
+  let call = @mb-dsl-compiler.Expr::call("abs", [@mb-dsl-compiler.Expr::num(1)])
+  assert_eq(@mb-dsl-compiler.is_constant(call), false)
+  assert_eq(@mb-dsl-compiler.variables_in(call).length(), 0)
+}
+
+test "第五阶段：代码生成按需输出辅助函数" {
+  let code = @mb-dsl-compiler.generate_source("max(3, 9)")
+  assert_eq(code.contains("fn mb_max"), true)
+  assert_eq(code.contains("fn mb_abs"), false)
+  assert_eq(code.contains("fn mb_len_string"), false)
+
+  let text_code = @mb-dsl-compiler.generate_source("let s = \"hi\"; len(s)")
+  assert_eq(text_code.contains("mb_len_string(s)"), true)
+  assert_eq(text_code.contains("mb_len_array(s)"), false)
+  assert_eq(text_code.contains("fn mb_max"), false)
+}
+
+test "第五阶段：可组合优化 pass" {
+  assert_eq(@mb-dsl-compiler.default_passes().length(), 2)
+  assert_eq(@mb-dsl-compiler.OptimizePass::constant_folding().name(), "constant-folding")
+  assert_eq(@mb-dsl-compiler.OptimizePass::dead_let().name(), "dead-let-elimination")
+
+  let (stmts, stats) = @mb-dsl-compiler.optimize_with_passes(
+    @mb-dsl-compiler.parse("let unused = 7; 1 + 2"),
+    [@mb-dsl-compiler.OptimizePass::dead_let()],
+  )
+  assert_eq(stats.eliminated, 1)
+  assert_eq(stats.changed(), true)
+  assert_eq(stats.total(), 1)
+  assert_eq(stmts.length(), 1)
+  assert_eq(@mb-dsl-compiler.eval(stmts), 3)
+}
+
+test "第五阶段：自定义编译配置使用指定 pass" {
+  let config = @mb-dsl-compiler.CompileConfig::with_passes([@mb-dsl-compiler.OptimizePass::dead_let()])
+  let result = @mb-dsl-compiler.compile("let unused = 1; 2", config)
+  assert_eq(result.success(), true)
+  assert_eq(result.optimized, true)
+  assert_eq(result.value.as_int(), 2)
+}
+
+test "第六阶段：数组字面量与数组内置函数" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let length = @mb-dsl-compiler.compile("len([1, 2, 3])", config)
+  assert_eq(length.success(), true)
+  assert_eq(length.value.as_int(), 3)
+
+  let first = @mb-dsl-compiler.compile("first([4, 5])", config)
+  assert_eq(first.success(), true)
+  assert_eq(first.value.as_int(), 4)
+
+  let last = @mb-dsl-compiler.compile("last([4, 5])", config)
+  assert_eq(last.success(), true)
+  assert_eq(last.value.as_int(), 5)
+
+  let total = @mb-dsl-compiler.compile("sum_array([1, 2, 3])", config)
+  assert_eq(total.success(), true)
+  assert_eq(total.value.as_int(), 6)
+}
+
+test "第六阶段：类型注解端到端" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let bound = @mb-dsl-compiler.compile("let x : Int = 1 + 2; x", config)
+  assert_eq(bound.success(), true)
+  assert_eq(bound.value.as_int(), 3)
+
+  let mismatch = @mb-dsl-compiler.compile("let x : Int = true; x", config)
+  assert_eq(mismatch.success(), false)
+  assert_eq(mismatch.diagnostics.format_all().contains("E021"), true)
+
+  let function = @mb-dsl-compiler.compile("fn add(x : Int, y : Int) = x + y; add(2, 3)", config)
+  assert_eq(function.success(), true)
+  assert_eq(function.value.as_int(), 5)
+}
+
+test "第六阶段：数组与注解的解析、格式化和代码生成" {
+  let tokens = @mb-dsl-compiler.tokenize("[1, 2]")
+  assert_eq(tokens[0].kind == @mb-dsl-compiler.TokenKind::array_start(), true)
+  assert_eq(tokens[4].kind == @mb-dsl-compiler.TokenKind::array_end(), true)
+
+  let formatted = @mb-dsl-compiler.format_source("[1,2]", @mb-dsl-compiler.FormatOptions::compact())
+  assert_eq(formatted, "[1,2]")
+
+  let code = @mb-dsl-compiler.generate_source("len([1, 2])")
+  assert_eq(code.contains("fn mb_len_array"), true)
+  assert_eq(code.contains("mb_len_array([1, 2])"), true)
+
+  let sum_code = @mb-dsl-compiler.generate_source("sum_array([1, 2])")
+  assert_eq(sum_code.contains("fn mb_sum_array"), true)
+}
+
+test "第六阶段：数组与注解诊断" {
+  let report = @mb-dsl-compiler.semantic_check(@mb-dsl-compiler.parse("[1, true]"))
+  assert_eq(report.has_errors(), true)
+  assert_eq(report.at(0).code, "E022")
+
+  let unknown = @mb-dsl-compiler.parse_with_diagnostics("let x : Number = 1")
+  assert_eq(unknown.diagnostics.format_all().contains("E020"), true)
+
+  let unmatched = @mb-dsl-compiler.compile("[1, 2", @mb-dsl-compiler.CompileConfig::default())
+  assert_eq(unmatched.success(), false)
+  assert_eq(unmatched.diagnostics.format_all().contains("E023"), true)
+
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E021"), true)
+  assert_eq(@mb-dsl-compiler.DiagnosticCode::from_text("E023").description().contains("bracket"), true)
+}
+
+test "第六阶段：数组在优化与遍历中的覆盖" {
+  let array = @mb-dsl-compiler.Expr::array([
+    @mb-dsl-compiler.Expr::num(1),
+    @mb-dsl-compiler.Expr::variable("x"),
+  ])
+  assert_eq(@mb-dsl-compiler.is_literal(array), true)
+  assert_eq(@mb-dsl-compiler.node_count(array), 3)
+  assert_eq(@mb-dsl-compiler.variables_in(array).length(), 1)
+  assert_eq(@mb-dsl-compiler.is_constant(array), false)
 }

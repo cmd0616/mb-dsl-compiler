@@ -1,4 +1,4 @@
-// 内置函数库：为表达式语言提供常用数学与数组操作
+// 内置函数库：为表达式语言提供常用数学、字符串与数组操作
 
 /// 内置函数注册表。
 pub struct BuiltinTable {
@@ -7,7 +7,7 @@ pub struct BuiltinTable {
 
 /// 创建内置函数表并注册所有内置函数。
 pub fn BuiltinTable::new() -> BuiltinTable {
-  let names : Array[String] = ["abs", "max", "min", "sum", "len", "first", "last"]
+  let names : Array[String] = ["abs", "max", "min", "sum", "sum_array", "len", "first", "last"]
   { names: names }
 }
 
@@ -38,10 +38,52 @@ pub fn BuiltinTable::at(self : BuiltinTable, index : Int) -> String {
   }
 }
 
+/// 内置函数期望参数数量；未知函数返回 -1。
+pub fn builtin_arity(name : String) -> Int {
+  match name {
+    "abs" => 1
+    "len" => 1
+    "first" => 1
+    "last" => 1
+    "max" => 2
+    "min" => 2
+    "sum" => 2
+    "sum_array" => 1
+    _ => -1
+  }
+}
+
+/// 判断名称是否为内置函数。
+pub fn is_builtin(name : String) -> Bool {
+  builtin_arity(name) >= 0
+}
+
+/// 调用内置函数，参数数量错误返回 Int(0)。
+pub fn call_builtin(name : String, args : Array[Value]) -> Value {
+  match builtin_arity(name) {
+    1 => {
+      if args.length() == 1 {
+        call_unary(name, args[0])
+      } else {
+        Value::int(0)
+      }
+    }
+    2 => {
+      if args.length() == 2 {
+        call_binary(name, args[0], args[1])
+      } else {
+        Value::int(0)
+      }
+    }
+    _ => Value::int(0)
+  }
+}
+
 /// 调用单参数内置函数，未知函数返回原值。
 pub fn call_unary(name : String, arg : Value) -> Value {
   match name {
     "abs" => Value::int(abs_int(arg.as_int()))
+    "sum_array" => Value::int(sum_values(arg.as_array()))
     "len" => {
       let n = match arg {
         ArrayVal(items) => items.length()
@@ -94,6 +136,14 @@ pub fn sum_array(items : Array[Int]) -> Int {
     total += item
   }
   total
+}
+
+fn sum_values(values : Array[Value]) -> Int {
+  let items : Array[Int] = []
+  for value in values {
+    items.push(value.as_int())
+  }
+  sum_array(items)
 }
 
 /// 数组求最大值，空数组返回 0。

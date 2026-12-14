@@ -1,9 +1,12 @@
 // 解释器：在环境 Map 上求值表达式与执行语句
+// 兼容旧 API：仅处理整数表达式，新语法请优先使用 eval_value 管线。
 
 fn value_of(expr : Expr, env : Map[String, Int]) -> Int {
   match expr {
     Num(n) => n
     BoolLit(b) => if b { 1 } else { 0 }
+    StringLit(_) => 0
+    ArrayLit(_) => 0
     Var(name) => env.get(name).unwrap_or(0)
     Binary(op, lhs, rhs) => {
       let a = value_of(lhs, env)
@@ -33,6 +36,7 @@ fn value_of(expr : Expr, env : Map[String, Int]) -> Int {
         value_of(else_e, env)
       }
     }
+    Call(_, _) => 0
   }
 }
 
@@ -42,13 +46,14 @@ pub fn eval(stmts : Array[Stmt]) -> Int {
   let mut last = 0
   for stmt in stmts {
     match stmt {
-      Let(name, value) => {
+      Let(name, _, value) => {
         env[name] = value_of(value, env)
         last = env[name]
       }
       ExprStmt(expr) => {
         last = value_of(expr, env)
       }
+      FunctionDefinition(_, _, _) => ()
     }
   }
   last

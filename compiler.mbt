@@ -57,26 +57,32 @@ pub fn CompileStage::name(self : CompileStage) -> String {
 pub struct CompileConfig {
   do_optimize : Bool
   do_check : Bool
+  passes : Array[OptimizePass]
 }
 
-/// 默认编译配置：启用检查与优化。
+/// 默认编译配置：启用检查与默认优化 pass。
 pub fn CompileConfig::default() -> CompileConfig {
-  { do_optimize: true, do_check: true }
+  { do_optimize: true, do_check: true, passes: default_passes() }
 }
 
 /// 快速配置：跳过检查与优化。
 pub fn CompileConfig::fast() -> CompileConfig {
-  { do_optimize: false, do_check: false }
+  { do_optimize: false, do_check: false, passes: [] }
 }
 
 /// 只检查不优化。
 pub fn CompileConfig::check_only() -> CompileConfig {
-  { do_optimize: false, do_check: true }
+  { do_optimize: false, do_check: true, passes: [] }
 }
 
 /// 只优化不检查。
 pub fn CompileConfig::optimize_only() -> CompileConfig {
-  { do_optimize: true, do_check: false }
+  { do_optimize: true, do_check: false, passes: default_passes() }
+}
+
+/// 使用自定义优化 pass 序列。
+pub fn CompileConfig::with_passes(passes : Array[OptimizePass]) -> CompileConfig {
+  { do_optimize: true, do_check: true, passes: passes }
 }
 
 /// 编译结果。
@@ -108,6 +114,7 @@ fn has_meaningful_token(tokens : Array[Token]) -> Bool {
 
 fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
   let mut depth = 0
+  let mut bracket_depth = 0
   let mut i = 0
   while i < tokens.length() {
     let token = tokens[i]
@@ -122,11 +129,22 @@ fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Unit {
       } else {
         depth -= 1
       }
+    } else if token.kind == LBracket {
+      bracket_depth += 1
+    } else if token.kind == RBracket {
+      if bracket_depth == 0 {
+        diagnostics.error("E023", "unmatched bracket", token.position)
+      } else {
+        bracket_depth -= 1
+      }
     }
     i += 1
   }
   if depth > 0 && tokens.length() > 0 {
     diagnostics.error("E003", "unclosed parenthesis", tokens[tokens.length() - 1].position)
+  }
+  if bracket_depth > 0 && tokens.length() > 0 {
+    diagnostics.error("E023", "unclosed bracket", tokens[tokens.length() - 1].position)
   }
 }
 
@@ -149,6 +167,7 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
     i += 1
   }
   let stmts = parse_result.stmts
+  let function_table = FunctionTable::from_stmts(stmts)
   let source_map = SourceMap::from_source(src)
   let semantic_report = semantic_check(stmts)
 
@@ -160,12 +179,12 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
   let mut final_stmts = stmts
   let mut did_optimize = false
   if config.do_optimize && !diagnostics.has_errors() {
-    let (optimized_stmts, stats) = optimize(final_stmts)
+    let (optimized_stmts, stats) = optimize_with_passes(final_stmts, config.passes)
     final_stmts = optimized_stmts
-    did_optimize = stats.folded > 0 || stats.simplified > 0
+    did_optimize = stats.changed()
   }
 
-  let eval_outcome = eval_value_stmts_with_diagnostics(final_stmts, source_map)
+  let eval_outcome = eval_value_stmts_with_functions(final_stmts, source_map, function_table)
   diagnostics.merge(eval_outcome.diagnostics)
   let code = generate(final_stmts)
   CompileResult::new(eval_outcome.value, code, diagnostics, did_optimize)

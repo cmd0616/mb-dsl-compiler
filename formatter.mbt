@@ -32,11 +32,68 @@ fn make_indent(n : Int) -> String {
   out
 }
 
+fn escaped_string(text : String) -> String {
+  let buf : Array[Char] = []
+  for c in text.to_array() {
+    if c == '\n' {
+      buf.push('\\')
+      buf.push('n')
+    } else if c == '\t' {
+      buf.push('\\')
+      buf.push('t')
+    } else if c == '"' {
+      buf.push('\\')
+      buf.push('"')
+    } else if c == '\\' {
+      buf.push('\\')
+      buf.push('\\')
+    } else {
+      buf.push(c)
+    }
+  }
+  "\"" + String::from_array(buf) + "\""
+}
+
+fn join_text(items : Array[String], separator : String) -> String {
+  let mut out = ""
+  let mut i = 0
+  while i < items.length() {
+    if i > 0 {
+      out = out + separator
+    }
+    out = out + items[i]
+    i += 1
+  }
+  out
+}
+
+fn format_args(args : Array[Expr], opts : FormatOptions) -> String {
+  let parts : Array[String] = []
+  for arg in args {
+    parts.push(format_expr(arg, opts))
+  }
+  join_text(parts, if opts.compact { "," } else { ", " })
+}
+
+fn format_params(params : Array[Param]) -> String {
+  let parts : Array[String] = []
+  for param in params {
+    if param.ty == TypeAnn::unknown() {
+      parts.push(param.name)
+    } else {
+      parts.push(param.name + " : " + param.ty.name())
+    }
+  }
+  join_text(parts, ", ")
+}
+
 /// 格式化表达式。
 pub fn format_expr(expr : Expr, opts : FormatOptions) -> String {
   match expr {
     Num(n) => n.to_string()
     BoolLit(b) => b.to_string()
+    StringLit(text) => escaped_string(text)
+    ArrayLit(items) => "[" + format_args(items, opts) + "]"
     Var(name) => name
     Binary(op, lhs, rhs) => {
       let left = format_expr(lhs, opts)
@@ -60,12 +117,9 @@ pub fn format_expr(expr : Expr, opts : FormatOptions) -> String {
       let c = format_expr(cond, opts)
       let t = format_expr(then_e, opts)
       let e = format_expr(else_e, opts)
-      if opts.compact {
-        "if " + c + " then " + t + " else " + e
-      } else {
-        "if " + c + " then " + t + " else " + e
-      }
+      "if " + c + " then " + t + " else " + e
     }
+    Call(name, args) => name + "(" + format_args(args, opts) + ")"
   }
 }
 
@@ -73,8 +127,18 @@ pub fn format_expr(expr : Expr, opts : FormatOptions) -> String {
 pub fn format_stmt(stmt : Stmt, opts : FormatOptions, depth : Int) -> String {
   let pad = make_indent(depth * opts.indent)
   match stmt {
-    Let(name, value) => pad + "let " + name + " = " + format_expr(value, opts)
+    Let(name, annotation, value) => {
+      let prefix = if annotation == TypeAnn::unknown() {
+        "let " + name
+      } else {
+        "let " + name + " : " + annotation.name()
+      }
+      pad + prefix + " = " + format_expr(value, opts)
+    }
     ExprStmt(expr) => pad + format_expr(expr, opts)
+    FunctionDefinition(name, params, body) => {
+      pad + "fn " + name + "(" + format_params(params) + ") = " + format_expr(body, opts)
+    }
   }
 }
 
@@ -111,8 +175,9 @@ pub fn let_count(stmts : Array[Stmt]) -> Int {
   let mut count = 0
   for stmt in stmts {
     match stmt {
-      Let(_, _) => count += 1
+      Let(_, _, _) => count += 1
       ExprStmt(_) => ()
+      FunctionDefinition(_, _, _) => ()
     }
   }
   count

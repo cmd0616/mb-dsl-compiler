@@ -22,6 +22,13 @@ pub enum DiagnosticCode {
   InvalidCondition
   BranchTypeMismatch
   UnknownOperator
+  UnknownFunction
+  CallArityMismatch
+  CallDepthExceeded
+  UnknownTypeAnnotation
+  AnnotationMismatch
+  ArrayElementMismatch
+  UnmatchedBracket
   Internal
 }
 
@@ -120,6 +127,41 @@ pub fn DiagnosticCode::unknown_operator() -> DiagnosticCode {
   UnknownOperator
 }
 
+/// 未知函数。
+pub fn DiagnosticCode::unknown_function() -> DiagnosticCode {
+  UnknownFunction
+}
+
+/// 调用参数数量错误。
+pub fn DiagnosticCode::call_arity_mismatch() -> DiagnosticCode {
+  CallArityMismatch
+}
+
+/// 调用深度超出限制。
+pub fn DiagnosticCode::call_depth_exceeded() -> DiagnosticCode {
+  CallDepthExceeded
+}
+
+/// 未知类型注解。
+pub fn DiagnosticCode::unknown_type_annotation() -> DiagnosticCode {
+  UnknownTypeAnnotation
+}
+
+/// 注解与实际类型不匹配。
+pub fn DiagnosticCode::annotation_mismatch() -> DiagnosticCode {
+  AnnotationMismatch
+}
+
+/// 数组元素类型不一致。
+pub fn DiagnosticCode::array_element_mismatch() -> DiagnosticCode {
+  ArrayElementMismatch
+}
+
+/// 数组括号不匹配。
+pub fn DiagnosticCode::unmatched_bracket() -> DiagnosticCode {
+  UnmatchedBracket
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -147,6 +189,13 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     InvalidCondition => "E104"
     BranchTypeMismatch => "E105"
     UnknownOperator => "E106"
+    UnknownFunction => "E017"
+    CallArityMismatch => "E018"
+    CallDepthExceeded => "E019"
+    UnknownTypeAnnotation => "E020"
+    AnnotationMismatch => "E021"
+    ArrayElementMismatch => "E022"
+    UnmatchedBracket => "E023"
     Internal => "E999"
   }
 }
@@ -183,6 +232,13 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     InvalidCondition => "if condition must be Bool"
     BranchTypeMismatch => "if branches must have the same type"
     UnknownOperator => "unknown operator"
+    UnknownFunction => "called function is not defined"
+    CallArityMismatch => "call argument count does not match function arity"
+    CallDepthExceeded => "function call depth exceeded the configured limit"
+    UnknownTypeAnnotation => "type annotation is not recognized"
+    AnnotationMismatch => "value type does not match the declared annotation"
+    ArrayElementMismatch => "array elements must have compatible types"
+    UnmatchedBracket => "array bracket is unmatched"
     Internal => "unclassified diagnostic"
   }
 }
@@ -209,6 +265,13 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E104" => InvalidCondition
     "E105" => BranchTypeMismatch
     "E106" => UnknownOperator
+    "E017" => UnknownFunction
+    "E018" => CallArityMismatch
+    "E019" => CallDepthExceeded
+    "E020" => UnknownTypeAnnotation
+    "E021" => AnnotationMismatch
+    "E022" => ArrayElementMismatch
+    "E023" => UnmatchedBracket
     _ => Internal
   }
 }
@@ -233,6 +296,13 @@ pub fn render_diagnostic_catalog() -> String {
   "E014  EXPECTED_ASSIGN      expected '=' after variable name\n" +
   "E015  EXPECTED_THEN        expected 'then' in if expression\n" +
   "E016  EXPECTED_ELSE        expected 'else' in if expression\n" +
+  "E017  UNKNOWN_FUNCTION     called function is not defined\n" +
+  "E018  CALL_ARITY_MISMATCH  call argument count does not match function arity\n" +
+  "E019  CALL_DEPTH_EXCEEDED  function call depth exceeded the configured limit\n" +
+  "E020  UNKNOWN_TYPE         type annotation is not recognized\n" +
+  "E021  ANNOTATION_MISMATCH  value type does not match the declared annotation\n" +
+  "E022  ARRAY_ELEMENT_TYPE   array elements must have compatible types\n" +
+  "E023  UNMATCHED_BRACKET    array bracket is unmatched\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +

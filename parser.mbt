@@ -1,5 +1,5 @@
 // 递归下降解析器：Token 序列 -> 语句数组
-// 第二阶段：稳定诊断码 + 同步恢复，避免静默吞 token 或无限循环。
+// 支持算术、比较、if、let、Bool/String/Array 字面量、类型注解、函数调用与函数定义。
 
 priv struct Parser {
   tokens : Array[Token]
@@ -92,7 +92,8 @@ fn Parser::expect(self : Parser, kind : TokenKind, code : String, message : Stri
 
 fn Parser::can_start_stmt(self : Parser) -> Bool {
   let kind = self.peek().kind
-  kind == Number || kind == Ident || kind == KwLet || kind == KwIf || kind == LParen
+  kind == Number || kind == Str || kind == Ident || kind == KwLet || kind == KwIf ||
+  kind == KwFn || kind == KwTrue || kind == KwFalse || kind == LParen || kind == LBracket
 }
 
 fn Parser::sync(self : Parser) -> Unit {
@@ -111,6 +112,97 @@ fn to_int(s : String) -> Int {
   result
 }
 
+fn type_from_text(text : String) -> TypeAnn {
+  match text {
+    "Int" => TypeAnn::int_type()
+    "Bool" => TypeAnn::bool_type()
+    "String" => TypeAnn::string_type()
+    "Array" => TypeAnn::array_type()
+    _ => TypeAnn::unknown()
+  }
+}
+
+fn parse_type_ann(p : Parser) -> TypeAnn {
+  let token = p.advance()
+  let ty = type_from_text(token.text)
+  if ty == TypeAnn::unknown() {
+    p.add_error("E020", "unknown type annotation: " + token.text, token.position)
+  }
+  ty
+}
+
+fn parse_args(p : Parser) -> Array[Expr] {
+  let args : Array[Expr] = []
+  let _ = p.advance()
+  if p.check(RParen) {
+    let _ = p.advance()
+    return args
+  }
+  while !p.at_end() {
+    args.push(parse_expr(p))
+    if p.check(Comma) {
+      let _ = p.advance()
+    } else if p.check(RParen) {
+      let _ = p.advance()
+      break
+    } else {
+      p.add_error("E018", "expected ')' after call arguments", p.current_position())
+      break
+    }
+  }
+  args
+}
+
+fn parse_array(p : Parser) -> Expr {
+  let items : Array[Expr] = []
+  if p.check(RBracket) {
+    let _ = p.advance()
+    return Expr::array(items)
+  }
+  while !p.at_end() {
+    items.push(parse_expr(p))
+    if p.check(Comma) {
+      let _ = p.advance()
+    } else if p.check(RBracket) {
+      let _ = p.advance()
+      break
+    } else {
+      p.add_error("E018", "expected ']' after array elements", p.current_position())
+      break
+    }
+  }
+  Expr::array(items)
+}
+
+fn parse_params(p : Parser) -> Array[Param] {
+  let params : Array[Param] = []
+  let _ = p.advance()
+  if p.check(RParen) {
+    let _ = p.advance()
+    return params
+  }
+  while !p.at_end() {
+    if p.check(Ident) {
+      let name = p.advance().text
+      let ty = if p.eat(Colon) { parse_type_ann(p) } else { TypeAnn::unknown() }
+      params.push(Param::new(name, ty))
+    } else {
+      p.add_error("E013", "expected parameter name", p.current_position())
+      break
+    }
+    if p.check(Comma) {
+      let _ = p.advance()
+    } else if p.check(RParen) {
+      let _ = p.advance()
+      break
+    } else {
+      p.add_error("E018", "expected ')' after function parameters", p.current_position())
+      break
+    }
+  }
+  params
+}
+
 fn parse_primary(p : Parser) -> Expr {
   if p.at_end() {
     p.add_error("E010", "expected expression", p.current_position())
@@ -119,7 +211,17 @@ fn parse_primary(p : Parser) -> Expr {
     let t = p.advance()
     match t.kind {
       Number => Expr::num(to_int(t.text))
-      Ident => Expr::variable(t.text)
+      Str => Expr::string(t.text)
+      KwTrue => Expr::bool(true)
+      KwFalse => Expr::bool(false)
+      LBracket => parse_array(p)
+      Ident => {
+        if p.check(LParen) {
+          Expr::call(t.text, parse_args(p))
+        } else {
+          Expr::variable(t.text)
+        }
+      }
       LParen => {
         let e = parse_expr(p)
         if p.check(RParen) {
@@ -143,6 +245,10 @@ fn parse_primary(p : Parser) -> Expr {
       }
       RParen => {
         p.add_error("E003", "unmatched parenthesis", t.position)
+        Expr::num(0)
+      }
+      RBracket => {
+        p.add_error("E023", "unmatched bracket", t.position)
         Expr::num(0)
       }
       _ => {
@@ -183,8 +289,29 @@ fn parse_expr(p : Parser) -> Expr {
   left
 }
 
+fn parse_fn_stmt(p : Parser) -> Stmt {
+  let _ = p.advance()
+  let mut name = ""
+  if p.check(Ident) {
+    name = p.advance().text
+  } else {
+    p.add_error("E013", "expected function name", p.current_position())
+  }
+  if p.check(LParen) {
+    let params = parse_params(p)
+    let _ = p.expect(Assign, "E014", "expected '=' after function parameters")
+    let body = parse_expr(p)
+    Stmt::function_typed(name, params, body)
+  } else {
+    p.add_error("E018", "expected '(' after function name", p.current_position())
+    Stmt::function_typed(name, [], Expr::num(0))
+  }
+}
+
 fn parse_stmt(p : Parser) -> Stmt {
-  if p.eat(KwLet) {
+  if p.check(KwFn) {
+    parse_fn_stmt(p)
+  } else if p.eat(KwLet) {
     let mut name = ""
     if p.check(Ident) {
       name = p.advance().text
@@ -194,9 +321,10 @@ fn parse_stmt(p : Parser) -> Stmt {
         let _ = p.advance()
       }
     }
+    let ty = if p.eat(Colon) { parse_type_ann(p) } else { TypeAnn::unknown() }
     let _ = p.expect(Assign, "E014", "expected '=' after variable name")
     let value = parse_expr(p)
-    Stmt::let_(name, value)
+    Stmt::let_typed(name, ty, value)
   } else {
     ExprStmt(parse_expr(p))
   }

@@ -1,15 +1,63 @@
-// 常量折叠优化器：在 AST 上做编译期常量计算
+// 优化器：按可组合的 pass 管线在 AST 上做编译期优化
+
+/// 支持的优化 pass。
+#derive(Eq)
+pub enum OptimizePass {
+  ConstantFolding
+  DeadLetElimination
+}
+
+/// 构造常量折叠 pass。
+pub fn OptimizePass::constant_folding() -> OptimizePass {
+  ConstantFolding
+}
+
+/// 构造死绑定消除 pass。
+pub fn OptimizePass::dead_let() -> OptimizePass {
+  DeadLetElimination
+}
+
+/// pass 名称。
+pub fn OptimizePass::name(self : OptimizePass) -> String {
+  match self {
+    ConstantFolding => "constant-folding"
+    DeadLetElimination => "dead-let-elimination"
+  }
+}
+
+/// 默认优化 pass 序列。
+pub fn default_passes() -> Array[OptimizePass] {
+  [OptimizePass::constant_folding(), OptimizePass::dead_let()]
+}
 
 /// 优化统计信息。
 #derive(Eq)
 pub struct OptimizeStats {
   mut folded : Int
   mut simplified : Int
+  mut eliminated : Int
 }
 
 /// 创建空统计。
 pub fn OptimizeStats::new() -> OptimizeStats {
-  { folded: 0, simplified: 0 }
+  { folded: 0, simplified: 0, eliminated: 0 }
+}
+
+/// 合并另一份统计。
+pub fn OptimizeStats::merge(self : OptimizeStats, other : OptimizeStats) -> Unit {
+  self.folded += other.folded
+  self.simplified += other.simplified
+  self.eliminated += other.eliminated
+}
+
+/// 是否发生过优化。
+pub fn OptimizeStats::changed(self : OptimizeStats) -> Bool {
+  self.folded > 0 || self.simplified > 0 || self.eliminated > 0
+}
+
+/// 优化动作总数。
+pub fn OptimizeStats::total(self : OptimizeStats) -> Int {
+  self.folded + self.simplified + self.eliminated
 }
 
 /// 折叠二元运算的两个操作数。
@@ -33,6 +81,8 @@ pub fn fold_int(expr : Expr) -> Int? {
   match expr {
     Num(n) => Some(n)
     BoolLit(b) => if b { Some(1) } else { Some(0) }
+    StringLit(_) => None
+    ArrayLit(_) => None
     Binary(op, lhs, rhs) => fold_binary(op, lhs, rhs)
     Compare(op, lhs, rhs) => {
       let a = fold_int(lhs)
@@ -60,6 +110,7 @@ pub fn fold_int(expr : Expr) -> Int? {
       }
     }
     Var(_) => None
+    Call(_, _) => None
   }
 }
 
@@ -68,6 +119,8 @@ pub fn fold_typed(expr : Expr) -> Expr? {
   match expr {
     Num(_) => Some(expr)
     BoolLit(_) => Some(expr)
+    StringLit(_) => Some(expr)
+    ArrayLit(_) => Some(expr)
     Binary(_, _, _) => {
       match fold_int(expr) {
         Some(n) => Some(Expr::num(n))
@@ -98,7 +151,21 @@ pub fn fold_typed(expr : Expr) -> Expr? {
       }
     }
     Var(_) => None
+    Call(_, _) => None
   }
+}
+
+fn optimize_args(args : Array[Expr]) -> (Array[Expr], Bool) {
+  let result : Array[Expr] = []
+  let mut changed = false
+  for arg in args {
+    let (new_arg, arg_changed) = optimize_expr(arg)
+    result.push(new_arg)
+    if arg_changed {
+      changed = true
+    }
+  }
+  (result, changed)
 }
 
 /// 对表达式做常量折叠，返回优化后的表达式与是否发生变化。
@@ -123,20 +190,27 @@ pub fn optimize_expr(expr : Expr) -> (Expr, Bool) {
         let (new_else, e_changed) = optimize_expr(else_e)
         (If(new_cond, new_then, new_else), c_changed || t_changed || e_changed)
       }
+      Call(name, args) => {
+        let (new_args, args_changed) = optimize_args(args)
+        (Expr::call(name, new_args), args_changed)
+      }
+      ArrayLit(items) => {
+        let (new_items, items_changed) = optimize_args(items)
+        (Expr::array(new_items), items_changed)
+      }
       _ => (expr, false)
     }
   }
 }
 
-/// 优化整条语句数组。
-pub fn optimize(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
+fn pass_constant_folding(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
   let result : Array[Stmt] = []
   let stats = OptimizeStats::new()
   for stmt in stmts {
     match stmt {
-      Let(name, value) => {
+      Let(name, annotation, value) => {
         let (new_value, changed) = optimize_expr(value)
-        result.push(Stmt::let_(name, new_value))
+        result.push(Stmt::let_typed(name, annotation, new_value))
         if changed {
           stats.folded += 1
         }
@@ -148,9 +222,73 @@ pub fn optimize(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
           stats.simplified += 1
         }
       }
+      FunctionDefinition(name, params, body) => {
+        let (new_body, changed) = optimize_expr(body)
+        result.push(Stmt::function_typed(name, params, new_body))
+        if changed {
+          stats.folded += 1
+        }
+      }
     }
   }
   (result, stats)
+}
+
+fn stmt_uses_variable(stmt : Stmt, name : String) -> Bool {
+  match stmt {
+    Let(_, _, value) => has_variable(value, name)
+    ExprStmt(expr) => has_variable(expr, name)
+    FunctionDefinition(_, _, body) => has_variable(body, name)
+  }
+}
+
+fn pass_dead_let(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
+  let result : Array[Stmt] = []
+  let stats = OptimizeStats::new()
+  let mut i = 0
+  while i < stmts.length() {
+    let stmt = stmts[i]
+    match stmt {
+      Let(name, annotation, value) => {
+        let mut used = false
+        let mut j = i + 1
+        while j < stmts.length() {
+          if stmt_uses_variable(stmts[j], name) {
+            used = true
+          }
+          j += 1
+        }
+        if i == stmts.length() - 1 || used {
+          result.push(Stmt::let_typed(name, annotation, value))
+        } else {
+          stats.eliminated += 1
+        }
+      }
+      _ => result.push(stmt)
+    }
+    i += 1
+  }
+  (result, stats)
+}
+
+/// 按指定 pass 序列优化语句数组。
+pub fn optimize_with_passes(stmts : Array[Stmt], passes : Array[OptimizePass]) -> (Array[Stmt], OptimizeStats) {
+  let stats = OptimizeStats::new()
+  let mut current = stmts
+  for pass in passes {
+    let (next, pass_stats) = match pass {
+      ConstantFolding => pass_constant_folding(current)
+      DeadLetElimination => pass_dead_let(current)
+    }
+    current = next
+    stats.merge(pass_stats)
+  }
+  (current, stats)
+}
+
+/// 使用默认 pass 序列优化语句数组。
+pub fn optimize(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
+  optimize_with_passes(stmts, default_passes())
 }
 
 /// 便捷入口：解析源码并优化。
@@ -163,17 +301,29 @@ pub fn is_literal(expr : Expr) -> Bool {
   match expr {
     Num(_) => true
     BoolLit(_) => true
+    StringLit(_) => true
+    ArrayLit(_) => true
     _ => false
   }
+}
+
+fn sum_node_counts(exprs : Array[Expr]) -> Int {
+  let mut total = 0
+  for expr in exprs {
+    total += node_count(expr)
+  }
+  total
 }
 
 /// 计算表达式的 AST 节点数。
 pub fn node_count(expr : Expr) -> Int {
   match expr {
-    Num(_) | BoolLit(_) | Var(_) => 1
+    Num(_) | BoolLit(_) | StringLit(_) | Var(_) => 1
     Binary(_, lhs, rhs) => 1 + node_count(lhs) + node_count(rhs)
     Compare(_, lhs, rhs) => 1 + node_count(lhs) + node_count(rhs)
     If(cond, then_e, else_e) => 1 + node_count(cond) + node_count(then_e) + node_count(else_e)
+    Call(_, args) => 1 + sum_node_counts(args)
+    ArrayLit(items) => 1 + sum_node_counts(items)
   }
 }
 
