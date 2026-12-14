@@ -136,8 +136,14 @@ pub fn format_stmt(stmt : Stmt, opts : FormatOptions, depth : Int) -> String {
       pad + prefix + " = " + format_expr(value, opts)
     }
     ExprStmt(expr) => pad + format_expr(expr, opts)
-    FunctionDefinition(name, params, body) => {
-      pad + "fn " + name + "(" + format_params(params) + ") = " + format_expr(body, opts)
+    FunctionDefinition(name, params, return_type, body) => {
+      let arrow = if return_type == TypeAnn::unknown() {
+        ""
+      } else {
+        " -> " + return_type.name()
+      }
+      pad + "fn " + name + "(" + format_params(params) + ")" + arrow +
+        " = " + format_expr(body, opts)
     }
   }
 }
@@ -177,7 +183,7 @@ pub fn let_count(stmts : Array[Stmt]) -> Int {
     match stmt {
       Let(_, _, _) => count += 1
       ExprStmt(_) => ()
-      FunctionDefinition(_, _, _) => ()
+      FunctionDefinition(_, _, _, _) => ()
     }
   }
   count

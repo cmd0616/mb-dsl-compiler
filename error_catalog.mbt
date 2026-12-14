@@ -29,6 +29,7 @@ pub enum DiagnosticCode {
   AnnotationMismatch
   ArrayElementMismatch
   UnmatchedBracket
+  ReturnAnnotationMismatch
   Internal
 }
 
@@ -162,6 +163,11 @@ pub fn DiagnosticCode::unmatched_bracket() -> DiagnosticCode {
   UnmatchedBracket
 }
 
+/// 函数返回类型注解不匹配。
+pub fn DiagnosticCode::return_annotation_mismatch() -> DiagnosticCode {
+  ReturnAnnotationMismatch
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -196,6 +202,7 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     AnnotationMismatch => "E021"
     ArrayElementMismatch => "E022"
     UnmatchedBracket => "E023"
+    ReturnAnnotationMismatch => "E024"
     Internal => "E999"
   }
 }
@@ -239,6 +246,7 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     AnnotationMismatch => "value type does not match the declared annotation"
     ArrayElementMismatch => "array elements must have compatible types"
     UnmatchedBracket => "array bracket is unmatched"
+    ReturnAnnotationMismatch => "function body type does not match the declared return type"
     Internal => "unclassified diagnostic"
   }
 }
@@ -272,6 +280,7 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E021" => AnnotationMismatch
     "E022" => ArrayElementMismatch
     "E023" => UnmatchedBracket
+    "E024" => ReturnAnnotationMismatch
     _ => Internal
   }
 }
@@ -303,6 +312,7 @@ pub fn render_diagnostic_catalog() -> String {
   "E021  ANNOTATION_MISMATCH  value type does not match the declared annotation\n" +
   "E022  ARRAY_ELEMENT_TYPE   array elements must have compatible types\n" +
   "E023  UNMATCHED_BRACKET    array bracket is unmatched\n" +
+  "E024  RETURN_TYPE_MISMATCH function body does not match return annotation\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +

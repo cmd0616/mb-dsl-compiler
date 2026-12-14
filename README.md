@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.2.0`
+Current version: `0.3.0`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -15,6 +15,8 @@ moon run cmd/main -- eval "max(3, 9)"
 moon run cmd/main -- eval "fn double(x) = x * 2; double(21)"
 moon run cmd/main -- eval "sum_array([1, 2, 3])"
 moon run cmd/main -- eval "let x : Int = 2 + 3; x"
+moon run cmd/main -- eval "let xs : Array[String] = [\"a\", \"b\"]; first(xs)"
+moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(2, 3)"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
 ```
@@ -31,10 +33,10 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 |---|---|
 | `token` | 词法单元定义：`TokenKind` 枚举与 `Token` 结构 |
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
-| `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param`，覆盖数组与类型注解 |
-| `parser` | 递归下降解析：支持数组、类型注解与错误恢复；`parse_tokens()` / `parse()` 保持兼容 |
+| `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param`，覆盖 `Array[T]` 与返回注解 |
+| `parser` | 递归下降解析：支持 `Array[T]`、返回注解与错误恢复；旧 API 保持兼容 |
 | `checker` | 兼容旧 API 的基础检查：零字面量与除法提示 |
-| `semantic` | 语义类型检查：Int/Bool/String/Array 规则、注解校验、数组元素一致性与函数签名 |
+| `semantic` | 语义类型检查：Int/Bool/String/Array[T] 规则、严格注解兼容、数组元素一致性与函数签名 |
 | `source_map` | 语句索引到源码位置的映射 |
 | `diagnostic` | 结构化诊断：`Severity` / `Diagnostic` / `DiagnosticBag`，`from_report()` 保留分级 |
 | `value` | 类型化运行时值：`Int` / `Bool` / `Array` / `String` |
@@ -45,7 +47,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `optimizer` | 可组合优化 pass：保类型常量折叠、死绑定消除与优化统计 |
 | `formatter` | AST → 规范化源码文本，覆盖字符串与函数语法 |
 | `visitor` | AST 遍历、统计、变量收集、替换与调用检测 |
-| `codegen` | 代码生成：AST → 可编译 MoonBit 源码，按需输出内置函数辅助定义 |
+| `codegen` | 代码生成：AST → 可编译 MoonBit 源码，按需输出泛型数组辅助定义 |
 | `compiler` | 统一入口 `compile()`、配置、结果与便捷 API |
 | `error_catalog` | 稳定诊断码目录与说明 |
 | `diagnostic_render` | 行列定位、源码片段与诊断渲染 |
@@ -66,9 +68,10 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 ```
 程序   := 语句 ( ";" 语句 )*
 语句   := "let" ident [ ":" type ] "=" 表达式
-       | "fn" ident "(" params ")" "=" 表达式 | 表达式
+       | "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+       | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
-type   := "Int" | "Bool" | "String" | "Array"
+type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
 加法   := 乘法 ( ( "+" | "-" ) 乘法 )*
@@ -125,7 +128,7 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 79 tests passed
+moon test                        # 83 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
@@ -146,6 +149,7 @@ bash scripts/verify-codegen.sh   # generated code compiles
 13. 代码生成会按需输出内置函数辅助定义，并向 MoonBit 源码映射函数调用
 14. 生成代码已通过 MoonBit 编译器验证；优化器采用可组合 pass 管线，支持常量折叠与死绑定消除
 15. 数组字面量与类型注解进入 AST、语义、求值、格式化和代码生成全链路
+16. `Array[T]` 元素类型与函数返回注解进入全链路；显式注解使用严格兼容，Unknown 不再无条件渗透
 
 ## License
 

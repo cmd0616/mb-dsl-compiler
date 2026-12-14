@@ -70,7 +70,7 @@ pub fn check(stmts : Array[Stmt]) -> CheckReport {
         defined[name] = true
       }
       ExprStmt(expr) => check_expr(expr, defined, report.errors)
-      FunctionDefinition(name, _, _) => defined[name] = true
+      FunctionDefinition(name, _, _, _) => defined[name] = true
     }
   }
   report

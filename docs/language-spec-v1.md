@@ -32,10 +32,10 @@
 ```text
 程序   := 语句 ( ";" 语句 )*
 语句   := "let" ident [ ":" type ] "=" 表达式
-       | "fn" ident "(" params ")" "=" 表达式
+       | "fn" ident "(" params ")" [ "->" type ] "=" 表达式
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
-type   := "Int" | "Bool" | "String" | "Array"
+type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
 加法   := 乘法 ( ( "+" | "-" ) 乘法 )*
@@ -50,9 +50,9 @@ args   := 表达式 ( "," 表达式 )*
 
 绑定规则：
 
-- `let` 引入变量绑定，可选类型注解会校验初始值类型。
-- `fn` 定义单表达式函数体；参数可带类型注解，参数只在函数体内可见。
-- 数组字面量要求元素类型兼容；空数组的类型视为 `Array`。
+- `let` 引入变量绑定，可选类型注解会以严格兼容规则校验初始值类型。
+- `fn` 定义单表达式函数体；参数可带类型注解，`-> T` 声明返回类型。
+- 数组字面量要求元素类型兼容；空数组的类型视为元素类型未知的 `Array[T]`。
 - 函数签名在语义检查前统一注册，允许在定义之前调用。
 - 函数调用使用 `name(args)`；内置函数优先于自定义函数。
 - 比较运算符优先级低于加减法，乘除法优先级高于加减法。
@@ -68,15 +68,15 @@ v1 的值域与类型规则如下：
 | 数字 | `Int` |
 | `true` / `false` | `Bool` |
 | 字符串 | `String` |
-| 数组 `[a, b]` | `Array`，元素类型必须兼容 |
+| 数组 `[a, b]` | `Array[T]`，元素类型必须兼容；空数组为 `Array[Unknown]` |
 | 已绑定变量 | 绑定值的类型，注解优先 |
 | `+ - * /` | 仅接受 `Int x Int`，结果为 `Int` |
 | `> <` | 仅接受 `Int x Int`，结果为 `Bool` |
 | `if c then a else b` | `c` 必须是 `Bool`，两个分支类型必须一致 |
 | `abs(x)` / `max(x, y)` / `min(x, y)` / `sum(x, y)` | `Int` 参数，结果 `Int` |
-| `len(x)` | `String` 或 `Array` 参数，结果 `Int` |
-| `sum_array(x)` | `Array` 参数，结果 `Int` |
-| `first(x)` / `last(x)` | `Array` 参数，结果为其元素类型 |
+| `len(x)` | `String` 或 `Array[T]` 参数，结果 `Int` |
+| `sum_array(x)` | `Array[Int]` 参数，结果 `Int` |
+| `first(x)` / `last(x)` | `Array[T]` 参数，结果为 `T` |
 
 未定义变量会产生 `E001`，不再静默按 0 处理。
 除零会产生 `E103`，不再静默返回 0。
@@ -86,7 +86,7 @@ v1 的值域与类型规则如下：
 未知函数会产生 `E017`，调用参数数量不匹配会产生 `E018`。
 函数递归深度超过 32 层会产生 `E019`，避免运行期无限递归。
 
-源码层可直接使用 `abs`、`max`、`min`、`sum`、`sum_array`、`len`、`first`、`last`；`Array` 注解表示元素类型为 `Int` 的数组。
+源码层可直接使用 `abs`、`max`、`min`、`sum`、`sum_array`、`len`、`first`、`last`；`Array` 等价于元素类型未知的 `Array[T]`，`Array[Int]`、`Array[String]` 及嵌套数组均可声明。
 
 ## 5. 静态检查
 
@@ -114,6 +114,7 @@ v1 的值域与类型规则如下：
 | 注解与值类型不匹配 | `E021` | Error |
 | 数组元素类型不一致 | `E022` | Error |
 | 数组括号不匹配 | `E023` | Error |
+| 函数返回注解不匹配 | `E024` | Error |
 | 运算/调用参数类型不匹配 | `E101` / `E102` | Error |
 | 除零 | `E103` | Error |
 | 条件不是 Bool | `E104` | Error |
@@ -157,8 +158,9 @@ moon run cmd/main -- version
 moon run cmd/main -- eval "1 + 2 * 3" --json
 moon run cmd/main -- eval "max(3, 9)"
 moon run cmd/main -- eval "sum_array([1, 2, 3])"
+moon run cmd/main -- eval "let xs : Array[String] = [\"a\", \"b\"]; first(xs)"
 moon run cmd/main -- eval "let x : Int = 2 + 3; x"
-moon run cmd/main -- eval "fn double(x) = x * 2; double(21)"
+moon run cmd/main -- eval "fn double(x : Int) -> Int = x * 2; double(21)"
 moon run cmd/main -- check "missing(1)"
 moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
@@ -176,7 +178,7 @@ moon run cmd/main -- format "let x=1+2;x"
 
 v1 不承诺以下能力：
 
-- 泛型数组元素类型与复合类型注解
+- 用户自定义泛型、类型类与高阶类型注解
 - 类型推导的完整 Hindley-Milner 实现
 - 模块系统
 - 真实 wasm/wasm-gc 后端产物

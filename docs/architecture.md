@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.2.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.3.0`。模块版本与 CLI 版本保持一致。
 
 ### 1.1 适用场景
 
@@ -100,10 +100,10 @@ compile(src, config) -> CompileResult
 ```text
 程序   := 语句 ( ";" 语句 )*
 语句   := "let" ident [ ":" type ] "=" 表达式
-       | "fn" ident "(" params ")" "=" 表达式
+       | "fn" ident "(" params ")" [ "->" type ] "=" 表达式
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
-type   := "Int" | "Bool" | "String" | "Array"
+type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
@@ -122,12 +122,12 @@ type   := "Int" | "Bool" | "String" | "Array"
 | 数字、算术 | `Int` |
 | 布尔、比较 | `Bool` |
 | 字符串 | `String` |
-| 数组 | `Array`，元素类型必须兼容 |
+| 数组 | `Array[T]`，元素类型必须兼容；空数组为 `Array[Unknown]` |
 | `if` | 条件必须 `Bool`，分支类型必须兼容 |
 | `let x : T = e` | `e` 必须兼容 `T` |
 | 函数调用 | 参数数量和类型必须匹配函数签名 |
 
-类型注解支持 `Int` / `Bool` / `String` / `Array`。`Array` 当前不携带泛型元素类型，运行时按 `Array[Int]` 生成代码。
+类型注解支持 `Int` / `Bool` / `String` / `Array[T]`。`Array` 等价于元素类型未知的 `Array[T]`，支持 `Array[Int]`、`Array[String]` 与嵌套数组。显式注解使用严格兼容规则，`Unknown` 不再无条件匹配任意声明类型。
 
 ### 3.4 内置函数
 
@@ -194,14 +194,14 @@ Expr
 Stmt
  ├─ Let(String, TypeAnn, Expr)
  ├─ ExprStmt(Expr)
- └─ FunctionDefinition(String, Array[Param], Expr)
+ └─ FunctionDefinition(String, Array[Param], TypeAnn, Expr)
 
 TypeAnn
  ├─ Unknown
  ├─ TInt
  ├─ TBool
  ├─ TString
- └─ TArray
+ └─ TArray(TypeAnn)
 ```
 
 ### 5.2 诊断
@@ -222,7 +222,7 @@ DiagnosticBag { items : Array[Diagnostic] }
 诊断码范围：
 
 - `E000` - `E003`：源码与 token 级错误；
-- `E010` - `E023`：语法、类型注解、数组括号与调用错误；
+- `E010` - `E024`：语法、类型注解、数组括号、调用与返回注解错误；
 - `E101` - `E106`：类型与运算错误；
 - `W001` / `I001`：非阻断提示；
 - `ECLI`：命令行参数错误；
@@ -293,8 +293,9 @@ version  版本
 
 ```text
 moon run cmd/main -- eval "sum_array([1, 2, 3])"
-moon run cmd/main -- eval "let x : Int = 2 + 3; x"
-moon run cmd/main -- codegen "fn add(x : Int, y : Int) = x + y; add(1, 2)"
+moon run cmd/main -- eval "let xs : Array[String] = [\"a\", \"b\"]; first(xs)"
+moon run cmd/main -- eval "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
+moon run cmd/main -- codegen "fn add(x : Int, y : Int) -> Int = x + y; add(1, 2)"
 moon run cmd/main -- format "[1,2]"
 ```
 
@@ -320,7 +321,7 @@ fn main() -> Unit {
 }
 ```
 
-`len` 根据轻量类型推断选择 `mb_len_string` 或 `mb_len_array`。类型注解会映射到 MoonBit 类型，例如 `Array` → `Array[Int]`。
+`len` 根据轻量类型推断选择 `mb_len_string` 或泛型 `mb_len_generic`；`first` / `last` 使用泛型辅助函数。类型注解会映射到 MoonBit 类型，例如 `Array[String]` → `Array[String]`，返回注解会写入生成函数签名。
 
 生成代码的可编译性通过 `scripts/verify-codegen.sh` 在 CI 中验证。
 
@@ -370,8 +371,8 @@ bash scripts/verify-codegen.sh
 
 ## 10. 已知边界
 
-1. `Array` 注解不携带泛型元素类型；
-2. `Unknown` 仍用于兼容未注解参数和前向引用；
+1. 数组元素类型参数化仅覆盖内建 `Array[T]`，不支持用户自定义泛型；
+2. `Unknown` 仅保留给未注解参数、前向引用和空数组元素，显式注解使用严格兼容；
 3. 没有模块系统、可见性规则或包管理；
 4. 没有 LSP、REPL 或增量编译；
 5. 代码生成目标是 MoonBit 源码，不生成机器码或 wasm；

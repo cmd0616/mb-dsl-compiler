@@ -6,7 +6,7 @@ fn moonbit_type(ty : TypeAnn) -> String {
     TInt => "Int"
     TBool => "Bool"
     TString => "String"
-    TArray => "Array[Int]"
+    TArray(element) => "Array[" + moonbit_type(element) + "]"
   }
 }
 
@@ -32,14 +32,67 @@ fn quote_moonbit(text : String) -> String {
   "\"" + String::from_array(buf) + "\""
 }
 
+fn array_element_of(type_name : String) -> String {
+  let chars = type_name.to_array()
+  let mut start = -1
+  let mut i = 0
+  while i < chars.length() {
+    if chars[i] == '[' && start == -1 {
+      start = i
+    }
+    i += 1
+  }
+  if start >= 0 && chars.length() - 1 > start {
+    String::from_array(chars[start + 1:chars.length() - 1])
+  } else {
+    "Int"
+  }
+}
+
+fn infer_array_element(items : Array[Expr], types : Map[String, String]) -> String {
+  let mut element = "?"
+  for item in items {
+    let ty = infer_codegen_type(item, types)
+    if ty == "?" {
+      continue
+    }
+    if element == "?" {
+      element = ty
+    } else if element != ty {
+      element = "?"
+    }
+  }
+  if element == "?" {
+    "Int"
+  } else {
+    element
+  }
+}
+
 fn infer_codegen_type(expr : Expr, types : Map[String, String]) -> String {
   match expr {
     Num(_) | Binary(_, _, _) => "Int"
     BoolLit(_) | Compare(_, _, _) => "Bool"
     StringLit(_) => "String"
-    ArrayLit(_) => "Array[Int]"
+    ArrayLit(items) => "Array[" + infer_array_element(items, types) + "]"
     Var(name) => types.get(name).unwrap_or("Int")
     If(_, then_e, _) => infer_codegen_type(then_e, types)
+    Call("len", _) => "Int"
+    Call("sum_array", _) => "Int"
+    Call("first", args) => {
+      if args.length() > 0 {
+        array_element_of(infer_codegen_type(args[0], types))
+      } else {
+        "Int"
+      }
+    }
+    Call("last", args) => {
+      if args.length() > 0 {
+        array_element_of(infer_codegen_type(args[0], types))
+      } else {
+        "Int"
+      }
+    }
     Call(_, _) => "Int"
   }
 }
@@ -76,11 +129,11 @@ fn helper_name_for_call(
       if args.length() > 0 && infer_codegen_type(args[0], types) == "String" {
         Some("mb_len_string")
       } else {
-        Some("mb_len_array")
+        Some("mb_len_generic")
       }
     }
-    "first" => Some("mb_first")
-    "last" => Some("mb_last")
+    "first" => Some("mb_first_generic")
+    "last" => Some("mb_last_generic")
     _ => None
   }
 }
@@ -121,7 +174,13 @@ fn inferred_return_type(expr : Expr, types : Map[String, String]) -> String {
   }
 }
 
-fn gen_function(name : String, params : Array[Param], body : Expr, types : Map[String, String]) -> String {
+fn gen_function(
+  name : String,
+  params : Array[Param],
+  return_type : TypeAnn,
+  body : Expr,
+  types : Map[String, String],
+) -> String {
   let mut signature = ""
   let mut i = 0
   while i < params.length() {
@@ -131,7 +190,12 @@ fn gen_function(name : String, params : Array[Param], body : Expr, types : Map[S
     signature = signature + params[i].name + " : " + moonbit_type(params[i].ty)
     i += 1
   }
-  "fn " + name + "(" + signature + ") -> " + inferred_return_type(body, types) +
+  let result_type = if return_type == TypeAnn::unknown() {
+    inferred_return_type(body, types)
+  } else {
+    moonbit_type(return_type)
+  }
+  "fn " + name + "(" + signature + ") -> " + result_type +
     " {\n  " + gen_expr(body, types) + "\n}\n"
 }
 
@@ -190,7 +254,7 @@ fn collect_helper_names(stmts : Array[Stmt], types : Map[String, String], result
         types[name] = inferred
       }
       ExprStmt(expr) => helper_name_for_expr(expr, types, result)
-      FunctionDefinition(_, _, body) => helper_name_for_expr(body, types, result)
+      FunctionDefinition(_, _, _, body) => helper_name_for_expr(body, types, result)
     }
   }
 }
@@ -209,10 +273,16 @@ fn helper_definition(name : String) -> String {
       "  }\n" +
       "  total\n" +
       "}\n"
-    "mb_len_array" => "fn mb_len_array(v : Array[Int]) -> Int { v.length() }\n"
+    "mb_len_generic" => "fn[T] mb_len_generic(v : Array[T]) -> Int { v.length() }\n"
     "mb_len_string" => "fn mb_len_string(v : String) -> Int { v.length() }\n"
-    "mb_first" => "fn mb_first(v : Array[Int]) -> Int { if v.length() > 0 { v[0] } else { 0 } }\n"
-    "mb_last" => "fn mb_last(v : Array[Int]) -> Int { if v.length() > 0 { v[v.length() - 1] } else { 0 } }\n"
+    "mb_first_generic" =>
+      "fn[T] mb_first_generic(v : Array[T]) -> T {\n" +
+      "  if v.length() > 0 { v[0] } else { panic() }\n" +
+      "}\n"
+    "mb_last_generic" =>
+      "fn[T] mb_last_generic(v : Array[T]) -> T {\n" +
+      "  if v.length() > 0 { v[v.length() - 1] } else { panic() }\n" +
+      "}\n"
     _ => ""
   }
 }
@@ -237,8 +307,8 @@ pub fn generate(stmts : Array[Stmt]) -> String {
   }
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, params, body) => {
-        out = out + gen_function(name, params, body, types) + "\n"
+      FunctionDefinition(name, params, return_type, body) => {
+        out = out + gen_function(name, params, return_type, body, types) + "\n"
       }
       _ => ()
     }
@@ -257,7 +327,7 @@ pub fn generate(stmts : Array[Stmt]) -> String {
       ExprStmt(expr) => {
         out = out + "  let _ = " + gen_expr(expr, types) + "\n"
       }
-      FunctionDefinition(_, _, _) => ()
+      FunctionDefinition(_, _, _, _) => ()
     }
   }
   out = out + "}\n"

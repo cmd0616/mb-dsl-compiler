@@ -5,7 +5,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TMP_DIR="$ROOT/.codegen-check"
 ROOT_WIN="$(printf '%s' "$ROOT" | sed -E 's#^/mnt/([a-zA-Z])/#\1:/#; s#^/([a-zA-Z])/#\1:/#')"
 TMP_DIR_WIN="$ROOT_WIN/.codegen-check"
-SOURCE='fn add(x : Int, y : Int) = x + y; let xs : Array = [1, 2, 3]; sum_array(xs) + add(1, 2)'
+SOURCE='fn firstString(xs : Array[String]) -> String = first(xs); let xs : Array[String] = ["a", "b"]; firstString(xs)'
 
 cd "$ROOT"
 rm -rf "$TMP_DIR"

@@ -1,13 +1,13 @@
 // 抽象语法树：表达式 Expr 与语句 Stmt
 
-/// 源码中的类型注解。
+/// 源码中的类型注解，支持 Array[T] 泛型元素类型。
 #derive(Eq)
 pub enum TypeAnn {
   Unknown
   TInt
   TBool
   TString
-  TArray
+  TArray(TypeAnn)
 }
 
 /// 构造无注解类型。
@@ -30,9 +30,19 @@ pub fn TypeAnn::string_type() -> TypeAnn {
   TString
 }
 
-/// 构造 Array 注解。
+/// 构造元素类型未知的 Array 注解（兼容旧 API）。
 pub fn TypeAnn::array_type() -> TypeAnn {
-  TArray
+  TArray(Unknown)
+}
+
+/// 构造带元素类型的 Array 注解。
+pub fn TypeAnn::array_of(element : TypeAnn) -> TypeAnn {
+  TArray(element)
+}
+
+/// 是否为无注解类型。
+pub fn TypeAnn::is_unknown(self : TypeAnn) -> Bool {
+  self == Unknown
 }
 
 /// 类型注解名称。
@@ -42,7 +52,8 @@ pub fn TypeAnn::name(self : TypeAnn) -> String {
     TInt => "Int"
     TBool => "Bool"
     TString => "String"
-    TArray => "Array"
+    TArray(Unknown) => "Array"
+    TArray(element) => "Array[" + element.name() + "]"
   }
 }
 
@@ -80,7 +91,7 @@ pub enum Expr {
 pub enum Stmt {
   Let(String, TypeAnn, Expr)
   ExprStmt(Expr)
-  FunctionDefinition(String, Array[Param], Expr)
+  FunctionDefinition(String, Array[Param], TypeAnn, Expr)
 }
 
 /// 构造整数字面量表达式。
@@ -138,16 +149,30 @@ pub fn Stmt::expr_stmt(expr : Expr) -> Stmt {
   ExprStmt(expr)
 }
 
-/// 构造函数定义语句（无注解参数，兼容旧 API）。
-pub fn Stmt::function(name : String, params : Array[String], body : Expr) -> Stmt {
-  let typed : Array[Param] = []
+fn untyped_params(params : Array[String]) -> Array[Param] {
+  let result : Array[Param] = []
   for param in params {
-    typed.push(Param::untyped(param))
+    result.push(Param::untyped(param))
   }
-  FunctionDefinition(name, typed, body)
+  result
 }
 
-/// 构造函数定义语句（带类型注解参数）。
+/// 构造函数定义语句（无注解参数与返回值，兼容旧 API）。
+pub fn Stmt::function(name : String, params : Array[String], body : Expr) -> Stmt {
+  FunctionDefinition(name, untyped_params(params), Unknown, body)
+}
+
+/// 构造函数定义语句（带参数注解，无返回注解）。
 pub fn Stmt::function_typed(name : String, params : Array[Param], body : Expr) -> Stmt {
-  FunctionDefinition(name, params, body)
+  FunctionDefinition(name, params, Unknown, body)
+}
+
+/// 构造函数定义语句（带参数与返回注解）。
+pub fn Stmt::function_with_return(
+  name : String,
+  params : Array[Param],
+  return_type : TypeAnn,
+  body : Expr,
+) -> Stmt {
+  FunctionDefinition(name, params, return_type, body)
 }

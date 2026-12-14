@@ -112,7 +112,7 @@ fn to_int(s : String) -> Int {
   result
 }
 
-fn type_from_text(text : String) -> TypeAnn {
+fn base_type_from_text(text : String) -> TypeAnn {
   match text {
     "Int" => TypeAnn::int_type()
     "Bool" => TypeAnn::bool_type()
@@ -124,11 +124,28 @@ fn type_from_text(text : String) -> TypeAnn {
 
 fn parse_type_ann(p : Parser) -> TypeAnn {
   let token = p.advance()
-  let ty = type_from_text(token.text)
-  if ty == TypeAnn::unknown() {
+  let base = base_type_from_text(token.text)
+  if base == TypeAnn::unknown() {
     p.add_error("E020", "unknown type annotation: " + token.text, token.position)
+    return TypeAnn::unknown()
   }
-  ty
+  match base {
+    TArray(_) => {
+      if p.check(LBracket) {
+        let _ = p.advance()
+        let element = parse_type_ann(p)
+        if p.check(RBracket) {
+          let _ = p.advance()
+        } else {
+          p.add_error("E023", "expected ']' in type annotation", p.current_position())
+        }
+        TypeAnn::array_of(element)
+      } else {
+        base
+      }
+    }
+    _ => base
+  }
 }
 
 fn parse_args(p : Parser) -> Array[Expr] {
@@ -299,9 +316,10 @@ fn parse_fn_stmt(p : Parser) -> Stmt {
   }
   if p.check(LParen) {
     let params = parse_params(p)
-    let _ = p.expect(Assign, "E014", "expected '=' after function parameters")
+    let return_type = if p.eat(Arrow) { parse_type_ann(p) } else { TypeAnn::unknown() }
+    let _ = p.expect(Assign, "E014", "expected '=' after function signature")
     let body = parse_expr(p)
-    Stmt::function_typed(name, params, body)
+    Stmt::function_with_return(name, params, return_type, body)
   } else {
     p.add_error("E018", "expected '(' after function name", p.current_position())
     Stmt::function_typed(name, [], Expr::num(0))

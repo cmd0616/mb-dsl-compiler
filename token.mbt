@@ -26,6 +26,7 @@ pub enum TokenKind {
   LBracket
   RBracket
   Colon
+  Arrow
   Str
   Eof
 }
@@ -58,6 +59,11 @@ pub fn TokenKind::array_end() -> TokenKind {
 /// 构造冒号类型。
 pub fn TokenKind::colon() -> TokenKind {
   Colon
+}
+
+/// 构造箭头类型。
+pub fn TokenKind::arrow() -> TokenKind {
+  Arrow
 }
 
 /// 构造 Eof 类型。

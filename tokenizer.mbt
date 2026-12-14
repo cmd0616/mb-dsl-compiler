@@ -86,6 +86,9 @@ pub fn tokenize(src : String) -> Array[Token] {
       let (text, next) = scan_string(chars, i)
       result.push(Token::at(Str, text, i))
       i = next
+    } else if c == '-' && i + 1 < n && chars[i + 1] == '>' {
+      result.push(Token::at(Arrow, "->", i))
+      i += 2
     } else {
       let kind = match c {
         '+' => Plus

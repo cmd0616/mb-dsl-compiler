@@ -24,6 +24,7 @@
 | `E021` | `ANNOTATION_MISMATCH` | Error | 值与类型注解不匹配 | 调整注解或初始值类型 |
 | `E022` | `ARRAY_ELEMENT_TYPE` | Error | 数组元素类型不一致 | 让所有元素类型兼容 |
 | `E023` | `UNMATCHED_BRACKET` | Error | 数组括号不匹配 | 检查 `[` 与 `]` 是否成对 |
+| `E024` | `RETURN_TYPE_MISMATCH` | Error | 函数体类型与返回注解不匹配 | 调整返回注解或函数体类型 |
 | `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
 | `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
 | `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |

@@ -1,12 +1,12 @@
 // 语义层：类型规则、调用检查、常量除零检查与语义诊断。
 
-/// 静态语义类型。
+/// 静态语义类型，Array 携带元素类型。
 #derive(Eq)
 pub enum SemanticType {
   SInt
   SBool
   SString
-  SArray
+  SArray(SemanticType)
   SUnknown
 }
 
@@ -25,14 +25,24 @@ pub fn SemanticType::string_type() -> SemanticType {
   SString
 }
 
-/// 构造 Array 类型。
+/// 构造元素类型未知的 Array（兼容旧 API）。
 pub fn SemanticType::array_type() -> SemanticType {
-  SArray
+  SArray(SUnknown)
+}
+
+/// 构造带元素类型的 Array。
+pub fn SemanticType::array_of(element : SemanticType) -> SemanticType {
+  SArray(element)
 }
 
 /// 构造未知类型。
 pub fn SemanticType::unknown() -> SemanticType {
   SUnknown
+}
+
+/// 是否为未知类型。
+pub fn SemanticType::is_unknown(self : SemanticType) -> Bool {
+  self == SUnknown
 }
 
 /// 类型名称。
@@ -41,14 +51,36 @@ pub fn SemanticType::name(self : SemanticType) -> String {
     SInt => "Int"
     SBool => "Bool"
     SString => "String"
-    SArray => "Array"
+    SArray(SUnknown) => "Array"
+    SArray(element) => "Array[" + element.name() + "]"
     SUnknown => "Unknown"
   }
 }
 
-/// 两条类型是否兼容。
+fn array_compatible(left : SemanticType, right : SemanticType) -> Bool {
+  left == SUnknown || right == SUnknown || left.compatible(right)
+}
+
+/// 动态上下文中的类型兼容：Unknown 仅用于未注解参数与前向引用。
 pub fn SemanticType::compatible(self : SemanticType, other : SemanticType) -> Bool {
-  self == other || self == SUnknown || other == SUnknown
+  match (self, other) {
+    (SArray(a), SArray(b)) => array_compatible(a, b)
+    _ => self == other || self == SUnknown || other == SUnknown
+  }
+}
+
+/// 显式注解上下文中的严格兼容：Unknown 不再无条件兼容所有类型。
+pub fn SemanticType::strict_compatible(self : SemanticType, expected : SemanticType) -> Bool {
+  if expected == SUnknown {
+    return true
+  }
+  if self == SUnknown {
+    return false
+  }
+  match (self, expected) {
+    (SArray(a), SArray(b)) => b == SUnknown || a == SUnknown || a.strict_compatible(b)
+    _ => self == expected
+  }
 }
 
 /// 单条语义问题。
@@ -172,7 +204,7 @@ fn type_ann_to_semantic(ty : TypeAnn) -> SemanticType {
     TInt => SInt
     TBool => SBool
     TString => SString
-    TArray => SArray
+    TArray(element) => SArray(type_ann_to_semantic(element))
   }
 }
 
@@ -212,10 +244,24 @@ fn check_const_zero(expr : Expr, report : SemanticReport, statement : Int) -> Un
 fn builtin_param_type(name : String, _index : Int) -> SemanticType {
   match name {
     "len" => SUnknown
-    "first" => SArray
-    "last" => SArray
-    "sum_array" => SArray
+    "first" => SArray(SUnknown)
+    "last" => SArray(SUnknown)
+    "sum_array" => SArray(SUnknown)
     _ => SInt
+  }
+}
+
+fn merge_element_type(current : SemanticType, next : SemanticType) -> SemanticType {
+  if current == SUnknown {
+    return next
+  }
+  if next == SUnknown {
+    return current
+  }
+  match (current, next) {
+    (SArray(SUnknown), SArray(_)) => next
+    (_, SArray(SUnknown)) => current
+    _ => current
   }
 }
 
@@ -229,6 +275,9 @@ fn infer_array(
   let mut element_type = SUnknown
   for item in items {
     let ty = infer(item, env, funcs, report, statement)
+    if ty == SUnknown {
+      continue
+    }
     if element_type == SUnknown {
       element_type = ty
     } else if !ty.compatible(element_type) {
@@ -238,9 +287,11 @@ fn infer_array(
         "array elements have incompatible types: " + element_type.name() + " and " + ty.name(),
         statement,
       )
+    } else {
+      element_type = merge_element_type(element_type, ty)
     }
   }
-  SArray
+  SArray(element_type)
 }
 
 fn infer_call(
@@ -292,6 +343,9 @@ fn infer_call(
     }
     i += 1
   }
+  if builtin_arity >= 0 {
+    return builtin_result_type(name, arg_types)
+  }
   funcs.result(name)
 }
 
@@ -333,7 +387,7 @@ fn infer(
     }
     If(cond, then_e, else_e) => {
       let ct = infer(cond, env, funcs, report, statement)
-      if ct != SUnknown && ct != SBool {
+      if !ct.compatible(SBool) {
         report_issue(
           report,
           "E104",
@@ -357,11 +411,16 @@ fn infer(
   }
 }
 
-fn builtin_result_type(name : String) -> SemanticType {
-  if name == "len" || name == "sum_array" {
-    SInt
-  } else if name == "first" || name == "last" {
-    SUnknown
+fn builtin_result_type(name : String, arg_types : Array[SemanticType]) -> SemanticType {
+  if name == "first" || name == "last" {
+    if arg_types.length() > 0 {
+      match arg_types[0] {
+        SArray(element) => element
+        _ => SUnknown
+      }
+    } else {
+      SUnknown
+    }
   } else {
     SInt
   }
@@ -391,17 +450,18 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       params.push(builtin_param_type(name, i))
       i += 1
     }
-    funcs.register(name, params, builtin_result_type(name))
+    funcs.register(name, params, builtin_result_type(name, []))
   }
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, params, _) => {
+      FunctionDefinition(name, params, return_type, _) => {
         let param_types : Array[SemanticType] = []
         for param in params {
           param_types.push(type_ann_to_semantic(param.ty))
         }
-        funcs.register(name, param_types, SUnknown)
-        env.set(name, SUnknown)
+        let result_type = type_ann_to_semantic(return_type)
+        funcs.register(name, param_types, result_type)
+        env.set(name, result_type)
       }
       _ => ()
     }
@@ -412,7 +472,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       Let(name, annotation, value) => {
         let inferred = infer(value, env, funcs, report, statement)
         let expected = type_ann_to_semantic(annotation)
-        if annotation != TypeAnn::unknown() && !inferred.compatible(expected) {
+        if annotation != TypeAnn::unknown() && !inferred.strict_compatible(expected) {
           report_issue(
             report,
             "E021",
@@ -426,7 +486,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       ExprStmt(expr) => {
         let _ = infer(expr, env, funcs, report, statement)
       }
-      FunctionDefinition(name, params, body) => {
+      FunctionDefinition(name, params, return_type, body) => {
         let scope = SemanticEnv::new()
         let param_types : Array[SemanticType] = []
         for param in params {
@@ -434,8 +494,19 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
           scope.set(param.name, ty)
           param_types.push(ty)
         }
-        let result = infer(body, scope, funcs, report, statement)
-        funcs.register(name, param_types, result)
+        let inferred = infer(body, scope, funcs, report, statement)
+        let expected = type_ann_to_semantic(return_type)
+        if return_type != TypeAnn::unknown() && !inferred.strict_compatible(expected) {
+          report_issue(
+            report,
+            "E024",
+            "function '" + name + "' expects return type " + expected.name() +
+              ", got " + inferred.name(),
+            statement,
+          )
+        }
+        let result_type = if return_type == TypeAnn::unknown() { inferred } else { expected }
+        funcs.register(name, param_types, result_type)
         env.set(name, SUnknown)
       }
     }
@@ -462,14 +533,15 @@ pub fn render_type_rules() -> String {
   "Num          : Int\n" +
   "BoolLit      : Bool\n" +
   "StringLit    : String\n" +
-  "ArrayLit     : Array\n" +
+  "ArrayLit     : Array[T]\n" +
   "+ - * /      : Int x Int -> Int\n" +
   "> <          : Int x Int -> Bool\n" +
   "if           : Bool x T x T -> T\n" +
-  "let : T      : value must match annotation\n" +
+  "let : T      : value must strictly match annotation\n" +
+  "fn -> T      : body must strictly match return annotation\n" +
   "call         : builtin or user function\n" +
   "undefined    : E001\n" +
-  "type error   : E101 / E102 / E104 / E105 / E021 / E022\n" +
+  "type error   : E101 / E102 / E104 / E105 / E021 / E022 / E024\n" +
   "div zero     : E103\n" +
   "call error   : E017 / E018 / E019\n" +
   "syntax error : E020 / E023\n"

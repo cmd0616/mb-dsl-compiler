@@ -4,6 +4,24 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.3.0] - 2026-12-14
+
+### Added
+
+- Recursive `Array[T]` type annotations, including nested arrays and empty-array inference.
+- Function return type annotations with syntax `fn name(params) -> T = expr`.
+- Diagnostic `E024` for return annotation mismatches.
+- Generic MoonBit helper functions for `len`, `first` and `last` in generated code.
+- Generated-code verification for `Array[String]` and return annotations.
+
+### Changed
+
+- `SemanticType` and `TypeAnn` now carry array element types.
+- Explicit annotations use strict compatibility: `Unknown` no longer silently matches any declared type.
+- `first` / `last` infer their result from the array element type.
+- Function signatures carry declared return types for forward references.
+- Module and CLI versions are unified at `0.3.0`.
+
 ## [0.2.0] - 2026-12-14
 
 ### Added

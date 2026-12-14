@@ -346,7 +346,7 @@ test "第五阶段：代码生成按需输出辅助函数" {
 
   let text_code = @mb-dsl-compiler.generate_source("let s = \"hi\"; len(s)")
   assert_eq(text_code.contains("mb_len_string(s)"), true)
-  assert_eq(text_code.contains("mb_len_array(s)"), false)
+  assert_eq(text_code.contains("mb_len_generic(s)"), false)
   assert_eq(text_code.contains("fn mb_max"), false)
 }
 
@@ -417,8 +417,8 @@ test "第六阶段：数组与注解的解析、格式化和代码生成" {
   assert_eq(formatted, "[1,2]")
 
   let code = @mb-dsl-compiler.generate_source("len([1, 2])")
-  assert_eq(code.contains("fn mb_len_array"), true)
-  assert_eq(code.contains("mb_len_array([1, 2])"), true)
+  assert_eq(code.contains("fn[T] mb_len_generic"), true)
+  assert_eq(code.contains("mb_len_generic([1, 2])"), true)
 
   let sum_code = @mb-dsl-compiler.generate_source("sum_array([1, 2])")
   assert_eq(sum_code.contains("fn mb_sum_array"), true)
@@ -449,4 +449,76 @@ test "第六阶段：数组在优化与遍历中的覆盖" {
   assert_eq(@mb-dsl-compiler.node_count(array), 3)
   assert_eq(@mb-dsl-compiler.variables_in(array).length(), 1)
   assert_eq(@mb-dsl-compiler.is_constant(array), false)
+}
+
+test "第七阶段：Array[T] 元素类型" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+
+  let int_array = @mb-dsl-compiler.compile("let xs : Array[Int] = [1, 2]; len(xs)", config)
+  assert_eq(int_array.success(), true)
+  assert_eq(int_array.value.as_int(), 2)
+
+  let string_array = @mb-dsl-compiler.compile("let xs : Array[String] = [\"a\", \"b\"]; first(xs)", config)
+  assert_eq(string_array.success(), true)
+  assert_eq(string_array.value.to_text(), "a")
+
+  let nested = @mb-dsl-compiler.compile("let xs : Array[Array[Int]] = [[1], [2]]; len(xs)", config)
+  assert_eq(nested.success(), true)
+  assert_eq(nested.value.as_int(), 2)
+
+  let empty = @mb-dsl-compiler.compile("let xs : Array[Int] = []; len(xs)", config)
+  assert_eq(empty.success(), true)
+  assert_eq(empty.value.as_int(), 0)
+
+  let mismatch = @mb-dsl-compiler.compile("let xs : Array[Int] = [\"a\"]", config)
+  assert_eq(mismatch.success(), false)
+  assert_eq(mismatch.diagnostics.format_all().contains("E021"), true)
+
+  let mixed = @mb-dsl-compiler.compile("[1, \"a\"]", config)
+  assert_eq(mixed.success(), false)
+  assert_eq(mixed.diagnostics.format_all().contains("E022"), true)
+}
+
+test "第七阶段：函数返回类型注解" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+
+  let valid = @mb-dsl-compiler.compile("fn add(x : Int, y : Int) -> Int = x + y; add(2, 3)", config)
+  assert_eq(valid.success(), true)
+  assert_eq(valid.value.as_int(), 5)
+
+  let forward = @mb-dsl-compiler.compile("get(); fn get() -> Int = 7", config)
+  assert_eq(forward.success(), true)
+  assert_eq(forward.value.as_int(), 7)
+
+  let mismatch = @mb-dsl-compiler.compile("fn bad(x : Int) -> Bool = x; bad(1)", config)
+  assert_eq(mismatch.success(), false)
+  assert_eq(mismatch.diagnostics.format_all().contains("E024"), true)
+
+  let formatted = @mb-dsl-compiler.format_source(
+    "fn add(x : Int) -> Int = x",
+    @mb-dsl-compiler.FormatOptions::default(),
+  )
+  assert_eq(formatted.contains("-> Int"), true)
+}
+
+test "第七阶段：严格注解阻止 Unknown 渗透" {
+  let result = @mb-dsl-compiler.compile(
+    "let x : Int = pick(1); fn pick(y) = y",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(result.success(), false)
+  assert_eq(result.diagnostics.format_all().contains("E021"), true)
+
+  assert_eq(@mb-dsl-compiler.DiagnosticCode::from_text("E024").description().contains("return"), true)
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E024"), true)
+}
+
+test "第七阶段：Array[String] 与返回注解的代码生成" {
+  let code = @mb-dsl-compiler.generate_source(
+    "fn firstString(xs : Array[String]) -> String = first(xs); let xs : Array[String] = [\"a\", \"b\"]; firstString(xs)",
+  )
+  assert_eq(code.contains("fn[T] mb_first_generic"), true)
+  assert_eq(code.contains("mb_first_generic(xs)"), true)
+  assert_eq(code.contains("fn firstString(xs : Array[String]) -> String"), true)
+  assert_eq(code.contains("let xs : Array[String] = [\"a\", \"b\"]"), true)
 }
