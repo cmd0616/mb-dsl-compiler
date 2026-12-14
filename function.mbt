@@ -137,6 +137,12 @@ pub fn collect_calls(expr : Expr, result : Array[String]) -> Unit {
         collect_calls(arg, result)
       }
     }
+    StructLit(_, fields) => {
+      for field in fields {
+        collect_calls(field.1, result)
+      }
+    }
+    FieldAccess(obj, _) => collect_calls(obj, result)
   }
 }
 
@@ -148,6 +154,7 @@ pub fn calls_in(stmts : Array[Stmt]) -> Array[String] {
       Let(_, _, value) => collect_calls(value, result)
       ExprStmt(expr) => collect_calls(expr, result)
       FunctionDefinition(_, _, _, body) => collect_calls(body, result)
+      StructDefinition(_, _) => ()
     }
   }
   let unique : Array[String] = []

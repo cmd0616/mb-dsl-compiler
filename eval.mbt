@@ -37,6 +37,8 @@ fn value_of(expr : Expr, env : Map[String, Int]) -> Int {
       }
     }
     Call(_, _) => 0
+    StructLit(_, _) => 0
+    FieldAccess(_, _) => 0
   }
 }
 
@@ -54,6 +56,7 @@ pub fn eval(stmts : Array[Stmt]) -> Int {
         last = value_of(expr, env)
       }
       FunctionDefinition(_, _, _, _) => ()
+      StructDefinition(_, _) => ()
     }
   }
   last

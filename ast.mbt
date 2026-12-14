@@ -8,6 +8,7 @@ pub enum TypeAnn {
   TBool
   TString
   TArray(TypeAnn)
+  TNamed(String)
 }
 
 /// 构造无注解类型。
@@ -40,6 +41,11 @@ pub fn TypeAnn::array_of(element : TypeAnn) -> TypeAnn {
   TArray(element)
 }
 
+/// 构造命名类型注解（struct 名）。
+pub fn TypeAnn::named(name : String) -> TypeAnn {
+  TNamed(name)
+}
+
 /// 是否为无注解类型。
 pub fn TypeAnn::is_unknown(self : TypeAnn) -> Bool {
   self == Unknown
@@ -54,6 +60,7 @@ pub fn TypeAnn::name(self : TypeAnn) -> String {
     TString => "String"
     TArray(Unknown) => "Array"
     TArray(element) => "Array[" + element.name() + "]"
+    TNamed(name) => name
   }
 }
 
@@ -85,6 +92,8 @@ pub enum Expr {
   Compare(String, Expr, Expr)
   If(Expr, Expr, Expr)
   Call(String, Array[Expr])
+  StructLit(String, Array[(String, Expr)])
+  FieldAccess(Expr, String)
 }
 
 /// 语句节点。
@@ -92,6 +101,7 @@ pub enum Stmt {
   Let(String, TypeAnn, Expr)
   ExprStmt(Expr)
   FunctionDefinition(String, Array[Param], TypeAnn, Expr)
+  StructDefinition(String, Array[Param])
 }
 
 /// 构造整数字面量表达式。
@@ -132,6 +142,16 @@ pub fn Expr::if_expr(cond : Expr, then_e : Expr, else_e : Expr) -> Expr {
 /// 构造调用表达式。
 pub fn Expr::call(name : String, args : Array[Expr]) -> Expr {
   Call(name, args)
+}
+
+/// 构造结构体字面量表达式。
+pub fn Expr::struct_lit(name : String, fields : Array[(String, Expr)]) -> Expr {
+  StructLit(name, fields)
+}
+
+/// 构造字段访问表达式。
+pub fn Expr::field(obj : Expr, name : String) -> Expr {
+  FieldAccess(obj, name)
 }
 
 /// 构造 let 语句（无注解）。
@@ -175,6 +195,11 @@ pub fn Stmt::function_with_return(
   body : Expr,
 ) -> Stmt {
   FunctionDefinition(name, params, return_type, body)
+}
+
+/// 构造结构体声明语句。
+pub fn Stmt::struct_def(name : String, fields : Array[Param]) -> Stmt {
+  StructDefinition(name, fields)
 }
 
 /// 顶层程序：模块名、导入列表、语句与声明为 pub 的名字。

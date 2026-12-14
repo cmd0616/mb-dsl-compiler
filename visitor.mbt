@@ -54,6 +54,16 @@ pub fn collect_stats(expr : Expr, stats : ExprStats) -> Unit {
         collect_stats(arg, stats)
       }
     }
+    StructLit(_, fields) => {
+      stats.literals += 1
+      for field in fields {
+        collect_stats(field.1, stats)
+      }
+    }
+    FieldAccess(obj, _) => {
+      stats.operations += 1
+      collect_stats(obj, stats)
+    }
   }
 }
 
@@ -111,6 +121,12 @@ pub fn collect_variables(expr : Expr, result : Array[String]) -> Unit {
         collect_variables(arg, result)
       }
     }
+    StructLit(_, fields) => {
+      for field in fields {
+        collect_variables(field.1, result)
+      }
+    }
+    FieldAccess(obj, _) => collect_variables(obj, result)
   }
 }
 
@@ -160,6 +176,14 @@ pub fn substitute(expr : Expr, name : String, replacement : Expr) -> Expr {
       }
       Expr::call(call_name, new_args)
     }
+    StructLit(struct_name, fields) => {
+      let new_fields : Array[(String, Expr)] = []
+      for field in fields {
+        new_fields.push((field.0, substitute(field.1, name, replacement)))
+      }
+      Expr::struct_lit(struct_name, new_fields)
+    }
+    FieldAccess(obj, field) => Expr::field(substitute(obj, name, replacement), field)
   }
 }
 
@@ -183,6 +207,14 @@ pub fn depth_of(expr : Expr) -> Int {
     Compare(_, lhs, rhs) => 1 + max_int(depth_of(lhs), depth_of(rhs))
     If(cond, then_e, else_e) => 1 + max_int(depth_of(cond), max_int(depth_of(then_e), depth_of(else_e)))
     Call(_, args) => 1 + max_arg_depth(args)
+    StructLit(_, fields) => {
+      let values : Array[Expr] = []
+      for field in fields {
+        values.push(field.1)
+      }
+      1 + max_arg_depth(values)
+    }
+    FieldAccess(obj, _) => 1 + depth_of(obj)
   }
 }
 
@@ -202,6 +234,16 @@ pub fn has_call(expr : Expr) -> Bool {
     Binary(_, lhs, rhs) => has_call(lhs) || has_call(rhs)
     Compare(_, lhs, rhs) => has_call(lhs) || has_call(rhs)
     If(cond, then_e, else_e) => has_call(cond) || has_call(then_e) || has_call(else_e)
+    StructLit(_, fields) => {
+      let mut found = false
+      for field in fields {
+        if has_call(field.1) {
+          found = true
+        }
+      }
+      found
+    }
+    FieldAccess(obj, _) => has_call(obj)
     _ => false
   }
 }

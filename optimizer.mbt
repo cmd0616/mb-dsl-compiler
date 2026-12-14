@@ -111,6 +111,8 @@ pub fn fold_int(expr : Expr) -> Int? {
     }
     Var(_) => None
     Call(_, _) => None
+    StructLit(_, _) => None
+    FieldAccess(_, _) => None
   }
 }
 
@@ -152,6 +154,8 @@ pub fn fold_typed(expr : Expr) -> Expr? {
     }
     Var(_) => None
     Call(_, _) => None
+    StructLit(_, _) => None
+    FieldAccess(_, _) => None
   }
 }
 
@@ -198,6 +202,19 @@ pub fn optimize_expr(expr : Expr) -> (Expr, Bool) {
         let (new_items, items_changed) = optimize_args(items)
         (Expr::array(new_items), items_changed)
       }
+      StructLit(name, fields) => {
+        let new_fields : Array[(String, Expr)] = []
+        let mut changed = false
+        for field in fields {
+          let (new_value, value_changed) = optimize_expr(field.1)
+          new_fields.push((field.0, new_value))
+          if value_changed {
+            changed = true
+          }
+        }
+        (Expr::struct_lit(name, new_fields), changed)
+      }
+      FieldAccess(_, _) => (expr, false)
       _ => (expr, false)
     }
   }
@@ -229,6 +246,7 @@ fn pass_constant_folding(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
           stats.folded += 1
         }
       }
+      StructDefinition(_, _) => result.push(stmt)
     }
   }
   (result, stats)
@@ -239,6 +257,7 @@ fn stmt_uses_variable(stmt : Stmt, name : String) -> Bool {
     Let(_, _, value) => has_variable(value, name)
     ExprStmt(expr) => has_variable(expr, name)
     FunctionDefinition(_, _, _, body) => has_variable(body, name)
+    StructDefinition(_, _) => false
   }
 }
 
@@ -324,6 +343,14 @@ pub fn node_count(expr : Expr) -> Int {
     If(cond, then_e, else_e) => 1 + node_count(cond) + node_count(then_e) + node_count(else_e)
     Call(_, args) => 1 + sum_node_counts(args)
     ArrayLit(items) => 1 + sum_node_counts(items)
+    StructLit(_, fields) => {
+      let values : Array[Expr] = []
+      for field in fields {
+        values.push(field.1)
+      }
+      1 + sum_node_counts(values)
+    }
+    FieldAccess(obj, _) => 1 + node_count(obj)
   }
 }
 

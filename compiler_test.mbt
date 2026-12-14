@@ -756,3 +756,95 @@ test "第九阶段：REPL CLI 命令与 BOM 兼容" {
     _ => assert_eq(false, true)
   }
 }
+
+test "第十阶段：struct 声明、构造与字段访问" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let source = "struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.y"
+  let result = @mb-dsl-compiler.compile(source, config)
+  assert_eq(result.success(), true)
+  assert_eq(result.value.as_int(), 2)
+  assert_eq(result.diagnostics.len(), 0)
+
+  let x = @mb-dsl-compiler.compile(
+    "struct Point { x: Int, y: Int }; let p = Point { x: 3, y: 4 }; p.x",
+    config,
+  )
+  assert_eq(x.value.as_int(), 3)
+
+  let nested = @mb-dsl-compiler.compile(
+    "struct Point { x: Int, y: Int }; struct Pair { a: Point, b: Point }; let pair = Pair { a: Point { x: 5, y: 6 }, b: Point { x: 7, y: 8 } }; pair.b.x",
+    config,
+  )
+  assert_eq(nested.success(), true)
+  assert_eq(nested.value.as_int(), 7)
+}
+
+test "第十阶段：struct 类型注解与错误诊断" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let annotated = @mb-dsl-compiler.compile(
+    "struct Point { x: Int }; let p : Point = Point { x: 9 }; p.x",
+    config,
+  )
+  assert_eq(annotated.success(), true)
+  assert_eq(annotated.value.as_int(), 9)
+
+  let unknown_field = @mb-dsl-compiler.compile(
+    "struct Point { x: Int }; let p = Point { z: 1 }; p.z",
+    config,
+  )
+  assert_eq(unknown_field.success(), false)
+  assert_eq(unknown_field.diagnostics.format_all().contains("E036"), true)
+
+  let unknown_struct = @mb-dsl-compiler.compile("let p : Ghost = Ghost { x: 1 }; p.x", config)
+  assert_eq(unknown_struct.success(), false)
+  assert_eq(unknown_struct.diagnostics.format_all().contains("E035"), true)
+
+  let bad_access = @mb-dsl-compiler.compile("let n = 5; n.x", config)
+  assert_eq(bad_access.success(), false)
+  assert_eq(bad_access.diagnostics.format_all().contains("E037"), true)
+}
+
+test "第十阶段：struct 代码生成、格式化与值渲染" {
+  let code = @mb-dsl-compiler.generate_source(
+    "struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.x",
+  )
+  assert_eq(code.contains("struct Point {"), true)
+  assert_eq(code.contains("x : Int"), true)
+  assert_eq(code.contains("Point::{"), true)
+  assert_eq(code.contains("p.x"), true)
+
+  let formatted = @mb-dsl-compiler.format_source(
+    "struct Point{x:Int,y:Int};let p=Point{x:1,y:2};p.x",
+    @mb-dsl-compiler.FormatOptions::default(),
+  )
+  assert_eq(formatted.contains("struct Point { x : Int, y : Int }"), true)
+  assert_eq(formatted.contains("Point { x: 1, y: 2 }"), true)
+
+  let value = @mb-dsl-compiler.Value::struct_val(
+    "Point",
+    [("x", @mb-dsl-compiler.Value::int(1)), ("y", @mb-dsl-compiler.Value::int(2))],
+  )
+  assert_eq(value.to_text().contains("Point {"), true)
+  match value.field("y") {
+    Some(v) => assert_eq(v.as_int(), 2)
+    None => assert_eq(false, true)
+  }
+
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E036"), true)
+  assert_eq(
+    @mb-dsl-compiler.DiagnosticCode::from_text("E035").description().contains("struct"),
+    true,
+  )
+}
+
+test "第十阶段：struct 在 REPL 中持久化" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let declared = session.eval("struct Point { x: Int, y: Int }")
+  assert_eq(declared.success(), true)
+  let created = session.eval("let p = Point { x: 10, y: 20 }")
+  assert_eq(created.success(), true)
+  let accessed = session.eval("p.y")
+  assert_eq(accessed.success(), true)
+  assert_eq(accessed.value_text(), "20")
+  assert_eq(session.type_of_source("p"), "Point")
+}

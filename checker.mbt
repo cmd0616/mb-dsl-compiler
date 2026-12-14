@@ -56,6 +56,12 @@ fn check_expr(expr : Expr, defined : Map[String, Bool], errors : Array[String]) 
         check_expr(arg, defined, errors)
       }
     }
+    StructLit(_, fields) => {
+      for field in fields {
+        check_expr(field.1, defined, errors)
+      }
+    }
+    FieldAccess(obj, _) => check_expr(obj, defined, errors)
   }
 }
 
@@ -71,6 +77,7 @@ pub fn check(stmts : Array[Stmt]) -> CheckReport {
       }
       ExprStmt(expr) => check_expr(expr, defined, report.errors)
       FunctionDefinition(name, _, _, _) => defined[name] = true
+      StructDefinition(name, _) => defined[name] = true
     }
   }
   report

@@ -144,6 +144,7 @@ pub fn ReplSession::eval(self : ReplSession, source : String) -> ReplOutcome {
           binding_name = ""
           function_name = ""
         }
+        StructDefinition(_, _) => ()
       }
       index += 1
     }
@@ -185,7 +186,7 @@ pub fn parse_repl_command(line : String) -> ReplCommand {
 
 /// REPL 启动横幅。
 pub fn repl_banner() -> String {
-  "mb-dsl-compiler REPL 0.5.0 - type :help for commands\n"
+  "mb-dsl-compiler REPL 0.6.0 - type :help for commands\n"
 }
 
 /// REPL 帮助文本。

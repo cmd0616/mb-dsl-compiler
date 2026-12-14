@@ -120,6 +120,14 @@ pub fn format_expr(expr : Expr, opts : FormatOptions) -> String {
       "if " + c + " then " + t + " else " + e
     }
     Call(name, args) => name + "(" + format_args(args, opts) + ")"
+    StructLit(name, fields) => {
+      let parts : Array[String] = []
+      for field in fields {
+        parts.push(field.0 + ": " + format_expr(field.1, opts))
+      }
+      name + " { " + join_text(parts, ", ") + " }"
+    }
+    FieldAccess(obj, field) => format_expr(obj, opts) + "." + field
   }
 }
 
@@ -144,6 +152,17 @@ pub fn format_stmt(stmt : Stmt, opts : FormatOptions, depth : Int) -> String {
       }
       pad + "fn " + name + "(" + format_params(params) + ")" + arrow +
         " = " + format_expr(body, opts)
+    }
+    StructDefinition(name, fields) => {
+      let parts : Array[String] = []
+      for field in fields {
+        if field.ty == TypeAnn::unknown() {
+          parts.push(field.name)
+        } else {
+          parts.push(field.name + " : " + field.ty.name())
+        }
+      }
+      pad + "struct " + name + " { " + join_text(parts, ", ") + " }"
     }
   }
 }
@@ -184,6 +203,7 @@ pub fn let_count(stmts : Array[Stmt]) -> Int {
       Let(_, _, _) => count += 1
       ExprStmt(_) => ()
       FunctionDefinition(_, _, _, _) => ()
+      StructDefinition(_, _) => ()
     }
   }
   count

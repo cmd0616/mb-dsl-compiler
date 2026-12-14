@@ -22,6 +22,7 @@ fn keyword(text : String) -> TokenKind {
     "module" => KwModule
     "import" => KwImport
     "pub" => KwPub
+    "struct" => KwStruct
     "true" => KwTrue
     "false" => KwFalse
     _ => Ident
@@ -103,6 +104,9 @@ pub fn tokenize(src : String) -> Array[Token] {
         ',' => Comma
         '[' => LBracket
         ']' => RBracket
+        '{' => LBrace
+        '}' => RBrace
+        '.' => Dot
         ':' => Colon
         '=' => Assign
         ';' => Semicolon

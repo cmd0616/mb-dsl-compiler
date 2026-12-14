@@ -7,6 +7,7 @@ fn moonbit_type(ty : TypeAnn) -> String {
     TBool => "Bool"
     TString => "String"
     TArray(element) => "Array[" + moonbit_type(element) + "]"
+    TNamed(name) => name
   }
 }
 
@@ -94,6 +95,8 @@ fn infer_codegen_type(expr : Expr, types : Map[String, String]) -> String {
       }
     }
     Call(_, _) => "Int"
+    StructLit(name, _) => name
+    FieldAccess(_, _) => "?"
   }
 }
 
@@ -164,6 +167,23 @@ fn gen_expr(expr : Expr, types : Map[String, String]) -> String {
         " } else { " + gen_expr(else_e, types) + " }"
     }
     Call(name, args) => gen_call(name, args, types)
+    StructLit(name, fields) => {
+      let parts : Array[String] = []
+      for field in fields {
+        parts.push(field.0 + ": " + gen_expr(field.1, types))
+      }
+      let mut out = ""
+      let mut i = 0
+      while i < parts.length() {
+        if i > 0 {
+          out = out + ", "
+        }
+        out = out + parts[i]
+        i += 1
+      }
+      name + "::{ " + out + " }"
+    }
+    FieldAccess(obj, field) => gen_expr(obj, types) + "." + field
   }
 }
 
@@ -255,6 +275,7 @@ fn collect_helper_names(stmts : Array[Stmt], types : Map[String, String], result
       }
       ExprStmt(expr) => helper_name_for_expr(expr, types, result)
       FunctionDefinition(_, _, _, body) => helper_name_for_expr(body, types, result)
+      StructDefinition(_, _) => ()
     }
   }
 }
@@ -310,6 +331,13 @@ pub fn generate(stmts : Array[Stmt]) -> String {
       FunctionDefinition(name, params, return_type, body) => {
         out = out + gen_function(name, params, return_type, body, types) + "\n"
       }
+      StructDefinition(name, fields) => {
+        out = out + "struct " + name + " {\n"
+        for field in fields {
+          out = out + "  " + field.name + " : " + moonbit_type(field.ty) + "\n"
+        }
+        out = out + "}\n\n"
+      }
       _ => ()
     }
   }
@@ -328,6 +356,7 @@ pub fn generate(stmts : Array[Stmt]) -> String {
         out = out + "  let _ = " + gen_expr(expr, types) + "\n"
       }
       FunctionDefinition(_, _, _, _) => ()
+      StructDefinition(_, _) => ()
     }
   }
   out = out + "}\n"

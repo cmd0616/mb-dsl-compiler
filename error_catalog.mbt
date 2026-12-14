@@ -37,6 +37,10 @@ pub enum DiagnosticCode {
   UnknownImport
   CircularImport
   EntryNotFound
+  StructSyntax
+  UnknownStruct
+  UnknownField
+  InvalidFieldAccess
   Internal
 }
 
@@ -210,6 +214,26 @@ pub fn DiagnosticCode::entry_not_found() -> DiagnosticCode {
   EntryNotFound
 }
 
+/// struct 语法错误。
+pub fn DiagnosticCode::struct_syntax() -> DiagnosticCode {
+  StructSyntax
+}
+
+/// 未知结构体类型。
+pub fn DiagnosticCode::unknown_struct() -> DiagnosticCode {
+  UnknownStruct
+}
+
+/// 未知字段。
+pub fn DiagnosticCode::unknown_field() -> DiagnosticCode {
+  UnknownField
+}
+
+/// 字段访问对象不是结构体。
+pub fn DiagnosticCode::invalid_field_access() -> DiagnosticCode {
+  InvalidFieldAccess
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -252,6 +276,10 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     UnknownImport => "E031"
     CircularImport => "E032"
     EntryNotFound => "E033"
+    StructSyntax => "E034"
+    UnknownStruct => "E035"
+    UnknownField => "E036"
+    InvalidFieldAccess => "E037"
     Internal => "E999"
   }
 }
@@ -303,6 +331,10 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     UnknownImport => "imported module is not found"
     CircularImport => "module dependency contains a cycle"
     EntryNotFound => "entry module is not found"
+    StructSyntax => "invalid struct declaration or literal syntax"
+    UnknownStruct => "struct type is not declared"
+    UnknownField => "field does not exist on the struct type"
+    InvalidFieldAccess => "field access requires a struct value"
     Internal => "unclassified diagnostic"
   }
 }
@@ -344,6 +376,10 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E031" => UnknownImport
     "E032" => CircularImport
     "E033" => EntryNotFound
+    "E034" => StructSyntax
+    "E035" => UnknownStruct
+    "E036" => UnknownField
+    "E037" => InvalidFieldAccess
     _ => Internal
   }
 }
@@ -383,6 +419,10 @@ pub fn render_diagnostic_catalog() -> String {
   "E031  UNKNOWN_IMPORT       imported module is not found\n" +
   "E032  CIRCULAR_IMPORT      module dependency contains a cycle\n" +
   "E033  ENTRY_NOT_FOUND      entry module is not found\n" +
+  "E034  STRUCT_SYNTAX        invalid struct declaration or literal syntax\n" +
+  "E035  UNKNOWN_STRUCT       struct type is not declared\n" +
+  "E036  UNKNOWN_FIELD        field does not exist on the struct type\n" +
+  "E037  INVALID_FIELD_ACCESS field access requires a struct value\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +

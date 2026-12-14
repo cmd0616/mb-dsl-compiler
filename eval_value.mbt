@@ -177,6 +177,25 @@ fn eval_expr_diag(
     BoolLit(b) => Value::bool(b)
     StringLit(text) => Value::string(text)
     ArrayLit(items) => Value::array(eval_args(items, env, diagnostics, funcs, position, depth))
+    StructLit(name, fields) => {
+      let values : Array[(String, Value)] = []
+      for field in fields {
+        let value = eval_value_with_functions(field.1, env, funcs, position)
+        values.push((field.0, value.value))
+        diagnostics.merge(value.diagnostics)
+      }
+      Value::struct_val(name, values)
+    }
+    FieldAccess(obj, field) => {
+      let value = eval_expr_diag(obj, env, diagnostics, position, funcs, depth)
+      match value.field(field) {
+        Some(v) => v
+        None => {
+          diagnostics.error("E036", "unknown field '" + field + "'", position)
+          Value::int(0)
+        }
+      }
+    }
     Var(name) => {
       match env.get(name) {
         Some(v) => v
@@ -336,6 +355,7 @@ pub fn eval_value_stmts_with_functions(
         diagnostics.merge(outcome.diagnostics)
       }
       FunctionDefinition(_, _, _, _) => ()
+      StructDefinition(_, _) => ()
     }
     statement += 1
   }
@@ -365,6 +385,7 @@ pub fn eval_with_trace(stmts : Array[Stmt]) -> (ValueEnv, Array[String]) {
         bindings.push("result=" + v.to_text())
       }
       FunctionDefinition(_, _, _, _) => ()
+      StructDefinition(_, _) => ()
     }
   }
   (env, bindings)
@@ -388,7 +409,10 @@ pub fn infer_type(expr : Expr, env : ValueEnv) -> String {
     ArrayLit(_) => "Array"
     Var(name) => {
       match env.get(name) {
-        Some(v) => v.kind().name()
+        Some(v) => {
+          let struct_name = v.struct_name()
+          if struct_name.length() > 0 { struct_name } else { v.kind().name() }
+        }
         None => "Unknown"
       }
     }
@@ -396,5 +420,16 @@ pub fn infer_type(expr : Expr, env : ValueEnv) -> String {
     Compare(_, _, _) => "Bool"
     If(_, then_e, _) => infer_type(then_e, env)
     Call(name, _) => call_result_type(name)
+    StructLit(name, _) => name
+    FieldAccess(obj, field) => {
+      let obj_value = eval_value(obj, env)
+      match obj_value.field(field) {
+        Some(v) => {
+          let struct_name = obj_value.struct_name()
+          if struct_name.length() > 0 { struct_name } else { v.kind().name() }
+        }
+        None => "Unknown"
+      }
+    }
   }
 }

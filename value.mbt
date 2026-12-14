@@ -7,6 +7,7 @@ pub enum ValueKind {
   BoolType
   ArrayType
   StringType
+  StructType
 }
 
 /// 构造整数类型。
@@ -29,6 +30,11 @@ pub fn ValueKind::string_type() -> ValueKind {
   StringType
 }
 
+/// 构造结构体类型。
+pub fn ValueKind::struct_type() -> ValueKind {
+  StructType
+}
+
 /// 值的类型名称。
 pub fn ValueKind::name(self : ValueKind) -> String {
   match self {
@@ -36,6 +42,7 @@ pub fn ValueKind::name(self : ValueKind) -> String {
     BoolType => "Bool"
     ArrayType => "Array"
     StringType => "String"
+    StructType => "Struct"
   }
 }
 
@@ -46,6 +53,7 @@ pub enum Value {
   BoolVal(Bool)
   ArrayVal(Array[Value])
   StringVal(String)
+  StructVal(String, Array[(String, Value)])
 }
 
 /// 构造整数值。
@@ -68,6 +76,34 @@ pub fn Value::array(items : Array[Value]) -> Value {
   ArrayVal(items)
 }
 
+/// 构造结构体值。
+pub fn Value::struct_val(name : String, fields : Array[(String, Value)]) -> Value {
+  StructVal(name, fields)
+}
+
+/// 读取结构体字段值，不存在返回 None。
+pub fn Value::field(self : Value, name : String) -> Value? {
+  match self {
+    StructVal(_, fields) => {
+      for item in fields {
+        if item.0 == name {
+          return Some(item.1)
+        }
+      }
+      None
+    }
+    _ => None
+  }
+}
+
+/// 结构体类型名，非结构体返回空串。
+pub fn Value::struct_name(self : Value) -> String {
+  match self {
+    StructVal(name, _) => name
+    _ => ""
+  }
+}
+
 /// 获取值的类型。
 pub fn Value::kind(self : Value) -> ValueKind {
   match self {
@@ -75,6 +111,7 @@ pub fn Value::kind(self : Value) -> ValueKind {
     BoolVal(_) => BoolType
     ArrayVal(_) => ArrayType
     StringVal(_) => StringType
+    StructVal(_, _) => StructType
   }
 }
 
@@ -97,6 +134,19 @@ pub fn Value::to_text(self : Value) -> String {
       out = out + "]"
       out
     }
+    StructVal(name, fields) => {
+      let mut out = name + " { "
+      let mut i = 0
+      while i < fields.length() {
+        if i > 0 {
+          out = out + ", "
+        }
+        out = out + fields[i].0 + ": " + fields[i].1.to_text()
+        i += 1
+      }
+      out = out + " }"
+      out
+    }
   }
 }
 
@@ -116,6 +166,7 @@ pub fn Value::as_bool(self : Value) -> Bool {
     IntVal(n) => n != 0
     StringVal(s) => s.length() > 0
     ArrayVal(items) => items.length() > 0
+    StructVal(_, _) => true
   }
 }
 
@@ -141,6 +192,20 @@ pub fn Value::equal(a : Value, b : Value) -> Bool {
       let mut ok = true
       while i < xs.length() {
         if !Value::equal(xs[i], ys[i]) {
+          ok = false
+        }
+        i += 1
+      }
+      ok
+    }
+    (StructVal(n1, f1), StructVal(n2, f2)) => {
+      if n1 != n2 || f1.length() != f2.length() {
+        return false
+      }
+      let mut ok = true
+      let mut i = 0
+      while i < f1.length() {
+        if f1[i].0 != f2[i].0 || !Value::equal(f1[i].1, f2[i].1) {
           ok = false
         }
         i += 1

@@ -7,6 +7,7 @@ pub enum SemanticType {
   SBool
   SString
   SArray(SemanticType)
+  SNamed(String)
   SUnknown
 }
 
@@ -40,6 +41,11 @@ pub fn SemanticType::unknown() -> SemanticType {
   SUnknown
 }
 
+/// 构造命名结构体类型。
+pub fn SemanticType::named(name : String) -> SemanticType {
+  SNamed(name)
+}
+
 /// 是否为未知类型。
 pub fn SemanticType::is_unknown(self : SemanticType) -> Bool {
   self == SUnknown
@@ -53,6 +59,7 @@ pub fn SemanticType::name(self : SemanticType) -> String {
     SString => "String"
     SArray(SUnknown) => "Array"
     SArray(element) => "Array[" + element.name() + "]"
+    SNamed(name) => name
     SUnknown => "Unknown"
   }
 }
@@ -142,11 +149,40 @@ pub fn SemanticReport::format(self : SemanticReport) -> String {
 /// 类型环境。
 pub struct SemanticEnv {
   types : Map[String, SemanticType]
+  structs : Map[String, Array[Param]]
 }
 
 /// 创建空类型环境。
 pub fn SemanticEnv::new() -> SemanticEnv {
-  { types: Map([]) }
+  { types: Map([]), structs: Map([]) }
+}
+
+/// 注册结构体字段定义。
+pub fn SemanticEnv::register_struct(self : SemanticEnv, name : String, fields : Array[Param]) -> Unit {
+  self.structs[name] = fields
+}
+
+/// 查找结构体字段类型。
+pub fn SemanticEnv::field_type(self : SemanticEnv, name : String, field : String) -> SemanticType? {
+  match self.structs.get(name) {
+    Some(fields) => {
+      for param in fields {
+        if param.name == field {
+          return Some(type_ann_to_semantic(param.ty))
+        }
+      }
+      None
+    }
+    None => None
+  }
+}
+
+/// 结构体是否存在。
+pub fn SemanticEnv::has_struct(self : SemanticEnv, name : String) -> Bool {
+  match self.structs.get(name) {
+    Some(_) => true
+    None => false
+  }
 }
 
 /// 绑定变量类型。
@@ -205,6 +241,7 @@ fn type_ann_to_semantic(ty : TypeAnn) -> SemanticType {
     TBool => SBool
     TString => SString
     TArray(element) => SArray(type_ann_to_semantic(element))
+    TNamed(name) => SNamed(name)
   }
 }
 
@@ -408,6 +445,47 @@ fn infer(
       tt
     }
     Call(name, args) => infer_call(name, args, env, funcs, report, statement)
+    StructLit(name, fields) => {
+      if !env.has_struct(name) {
+        report_issue(report, "E035", "unknown struct type: " + name, statement)
+      } else {
+        for field in fields {
+          match env.field_type(name, field.0) {
+            None => report_issue(
+              report,
+              "E036",
+              "unknown field '" + field.0 + "' in struct " + name,
+              statement,
+            )
+            Some(_) => ()
+          }
+        }
+      }
+      SNamed(name)
+    }
+    FieldAccess(obj, field) => {
+      let obj_type = infer(obj, env, funcs, report, statement)
+      match obj_type {
+        SNamed(name) => {
+          match env.field_type(name, field) {
+            Some(ty) => ty
+            None => {
+              report_issue(
+                report,
+                "E036",
+                "unknown field '" + field + "' in struct " + name,
+                statement,
+              )
+              SUnknown
+            }
+          }
+        }
+        _ => {
+          report_issue(report, "E037", "field access requires a struct value", statement)
+          SUnknown
+        }
+      }
+    }
   }
 }
 
@@ -463,6 +541,10 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
         funcs.register(name, param_types, result_type)
         env.set(name, result_type)
       }
+      StructDefinition(name, fields) => {
+        env.register_struct(name, fields)
+        env.set(name, SNamed(name))
+      }
       _ => ()
     }
   }
@@ -488,6 +570,14 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       }
       FunctionDefinition(name, params, return_type, body) => {
         let scope = SemanticEnv::new()
+        for stmt_def in stmts {
+          match stmt_def {
+            StructDefinition(struct_name, struct_fields) => {
+              scope.register_struct(struct_name, struct_fields)
+            }
+            _ => ()
+          }
+        }
         let param_types : Array[SemanticType] = []
         for param in params {
           let ty = type_ann_to_semantic(param.ty)
@@ -509,6 +599,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
         funcs.register(name, param_types, result_type)
         env.set(name, SUnknown)
       }
+      StructDefinition(_, _) => ()
     }
     statement += 1
   }

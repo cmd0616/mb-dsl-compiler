@@ -6,6 +6,7 @@ TMP_DIR="$ROOT/.codegen-check"
 ROOT_WIN="$(printf '%s' "$ROOT" | sed -E 's#^/mnt/([a-zA-Z])/#\1:/#; s#^/([a-zA-Z])/#\1:/#')"
 TMP_DIR_WIN="$ROOT_WIN/.codegen-check"
 SOURCE='fn firstString(xs : Array[String]) -> String = first(xs); let xs : Array[String] = ["a", "b"]; firstString(xs)'
+STRUCT_SOURCE='struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.x'
 
 cd "$ROOT"
 rm -rf "$TMP_DIR"
@@ -37,3 +38,16 @@ fi
 
 "$MOON" check "$TMP_DIR_WIN"
 echo "generated code check passed"
+
+# 验证 struct 定义、构造与字段访问的生成代码可编译
+"$MOON" run cmd/main -- codegen "$STRUCT_SOURCE" \
+  | sed -n '/^code:$/,$p' \
+  | tail -n +2 > "$TMP_DIR/main.mbt"
+
+if ! grep -q '^struct Point' "$TMP_DIR/main.mbt"; then
+  echo "generated struct code does not contain struct definition" >&2
+  exit 1
+fi
+
+"$MOON" check "$TMP_DIR_WIN"
+echo "generated struct code check passed"

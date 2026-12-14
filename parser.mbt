@@ -9,6 +9,7 @@ priv struct Parser {
   mut module_name : String
   imports : Array[String]
   exports : Array[String]
+  known_types : Map[String, Bool]
 }
 
 /// 解析结果：语句与解析阶段诊断。
@@ -54,6 +55,16 @@ fn Parser::new(tokens : Array[Token]) -> Parser {
   } else {
     0
   }
+  let known : Map[String, Bool] = Map([])
+  let mut i = 0
+  while i + 1 < tokens.length() {
+    if tokens[i].kind == KwStruct && tokens[i + 1].kind == Ident {
+      known[tokens[i + 1].text] = true
+      i += 2
+    } else {
+      i += 1
+    }
+  }
   {
     tokens: tokens,
     pos: 0,
@@ -62,6 +73,7 @@ fn Parser::new(tokens : Array[Token]) -> Parser {
     module_name: "",
     imports: [],
     exports: [],
+    known_types: known,
   }
 }
 
@@ -120,8 +132,8 @@ fn Parser::expect(self : Parser, kind : TokenKind, code : String, message : Stri
 fn Parser::can_start_stmt(self : Parser) -> Bool {
   let kind = self.peek().kind
   kind == Number || kind == Str || kind == Ident || kind == KwLet || kind == KwIf ||
-  kind == KwFn || kind == KwTrue || kind == KwFalse || kind == LParen || kind == LBracket ||
-  kind == KwModule || kind == KwImport || kind == KwPub
+  kind == KwFn || kind == KwStruct || kind == KwTrue || kind == KwFalse || kind == LParen ||
+  kind == LBracket || kind == KwModule || kind == KwImport || kind == KwPub
 }
 
 fn Parser::sync(self : Parser) -> Unit {
@@ -152,6 +164,9 @@ fn base_type_from_text(text : String) -> TypeAnn {
 
 fn parse_type_ann(p : Parser) -> TypeAnn {
   let token = p.advance()
+  if token.kind == Ident && p.known_types.get(token.text) == Some(true) {
+    return TypeAnn::named(token.text)
+  }
   let base = base_type_from_text(token.text)
   if base == TypeAnn::unknown() {
     p.add_error("E020", "unknown type annotation: " + token.text, token.position)
@@ -196,6 +211,35 @@ fn parse_args(p : Parser) -> Array[Expr] {
     }
   }
   args
+}
+
+fn parse_struct_fields(p : Parser) -> Array[(String, Expr)] {
+  let fields : Array[(String, Expr)] = []
+  let _ = p.advance()
+  if p.check(RBrace) {
+    let _ = p.advance()
+    return fields
+  }
+  while !p.at_end() {
+    if !p.check(Ident) {
+      p.add_error("E013", "expected field name", p.current_position())
+      break
+    }
+    let name = p.advance().text
+    let _ = p.expect(Colon, "E014", "expected ':' after field name")
+    let value = parse_expr(p)
+    fields.push((name, value))
+    if p.check(Comma) {
+      let _ = p.advance()
+    } else if p.check(RBrace) {
+      let _ = p.advance()
+      break
+    } else {
+      p.add_error("E034", "expected '}' after struct fields", p.current_position())
+      break
+    }
+  }
+  fields
 }
 
 fn parse_array(p : Parser) -> Expr {
@@ -263,6 +307,8 @@ fn parse_primary(p : Parser) -> Expr {
       Ident => {
         if p.check(LParen) {
           Expr::call(t.text, parse_args(p))
+        } else if p.check(LBrace) {
+          Expr::struct_lit(t.text, parse_struct_fields(p))
         } else {
           Expr::variable(t.text)
         }
@@ -304,11 +350,25 @@ fn parse_primary(p : Parser) -> Expr {
   }
 }
 
+fn parse_postfix(p : Parser) -> Expr {
+  let mut expr = parse_primary(p)
+  while p.check(Dot) {
+    let _ = p.advance()
+    if p.check(Ident) {
+      let field = p.advance().text
+      expr = Expr::field(expr, field)
+    } else {
+      p.add_error("E013", "expected field name after '.'", p.current_position())
+    }
+  }
+  expr
+}
+
 fn parse_term(p : Parser) -> Expr {
-  let mut left = parse_primary(p)
+  let mut left = parse_postfix(p)
   while p.check(Star) || p.check(Slash) {
     let op = p.advance().text
-    let right = parse_primary(p)
+    let right = parse_postfix(p)
     left = Expr::binary(op, left, right)
   }
   left
@@ -352,6 +412,38 @@ fn parse_import_decl(p : Parser) -> Unit {
   }
 }
 
+fn parse_struct_stmt(p : Parser) -> Stmt {
+  let _ = p.advance()
+  let mut name = ""
+  if p.check(Ident) {
+    name = p.advance().text
+  } else {
+    p.add_error("E013", "expected struct name", p.current_position())
+  }
+  if !p.check(LBrace) {
+    p.add_error("E034", "expected '{' after struct name", p.current_position())
+    return Stmt::struct_def(name, [])
+  }
+  let _ = p.advance()
+  let fields : Array[Param] = []
+  while !p.at_end() && !p.check(RBrace) {
+    if !p.check(Ident) {
+      p.add_error("E013", "expected field name", p.current_position())
+      break
+    }
+    let field_name = p.advance().text
+    let field_type = if p.eat(Colon) { parse_type_ann(p) } else { TypeAnn::unknown() }
+    fields.push(Param::new(field_name, field_type))
+    if p.check(Comma) {
+      let _ = p.advance()
+    } else {
+      break
+    }
+  }
+  let _ = p.expect(RBrace, "E034", "expected '}' after struct fields")
+  Stmt::struct_def(name, fields)
+}
+
 fn parse_fn_stmt(p : Parser) -> Stmt {
   let _ = p.advance()
   let mut name = ""
@@ -376,6 +468,7 @@ fn is_exportable(stmt : Stmt) -> Bool {
   match stmt {
     FunctionDefinition(_, _, _, _) => true
     Let(_, _, _) => true
+    StructDefinition(_, _) => true
     ExprStmt(_) => false
   }
 }
@@ -384,6 +477,7 @@ fn declared_name(stmt : Stmt) -> String {
   match stmt {
     FunctionDefinition(name, _, _, _) => name
     Let(name, _, _) => name
+    StructDefinition(name, _) => name
     ExprStmt(_) => ""
   }
 }
@@ -392,6 +486,8 @@ fn parse_stmt(p : Parser) -> Stmt {
   let is_pub = p.eat(KwPub)
   let stmt = if p.check(KwFn) {
     parse_fn_stmt(p)
+  } else if p.check(KwStruct) {
+    parse_struct_stmt(p)
   } else if p.eat(KwLet) {
     let mut name = ""
     if p.check(Ident) {

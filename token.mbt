@@ -23,11 +23,15 @@ pub enum TokenKind {
   KwModule
   KwImport
   KwPub
+  KwStruct
   KwTrue
   KwFalse
   Comma
   LBracket
   RBracket
+  LBrace
+  RBrace
+  Dot
   Colon
   Arrow
   Str
@@ -67,6 +71,21 @@ pub fn TokenKind::colon() -> TokenKind {
 /// 构造箭头类型。
 pub fn TokenKind::arrow() -> TokenKind {
   Arrow
+}
+
+/// 构造点号类型。
+pub fn TokenKind::dot() -> TokenKind {
+  Dot
+}
+
+/// 构造左花括号类型。
+pub fn TokenKind::lbrace() -> TokenKind {
+  LBrace
+}
+
+/// 构造右花括号类型。
+pub fn TokenKind::rbrace() -> TokenKind {
+  RBrace
 }
 
 /// 构造 Eof 类型。

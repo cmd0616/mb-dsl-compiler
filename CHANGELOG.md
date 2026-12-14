@@ -4,6 +4,23 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.6.0] - 2026-12-15
+
+### Added
+
+- User-defined `struct` types: declarations (`struct Name { field: T, ... }`), construction (`Name { field: expr }`) and field access (`value.field`).
+- Named type annotations (`TNamed` / `SNamed`) resolved against declared structs, with unknown-type and unknown-field diagnostics.
+- Runtime struct values (`Value::StructVal`) with field lookup, equality and text rendering.
+- Struct code generation to MoonBit `struct` definitions, struct literals and field access.
+- Struct support in formatter, visitor, optimizer, checker, function analysis and REPL session.
+- Diagnostics `E034`-`E037` for struct syntax, unknown struct, unknown field and invalid field access.
+- Generated-code verification for struct definitions and field access.
+
+### Changed
+
+- Parser pre-scans struct declarations so named annotations resolve only to declared types; unknown names still report `E020`.
+- Module and CLI versions are unified at `0.6.0`.
+
 ## [0.5.0] - 2026-12-14
 
 ### Added

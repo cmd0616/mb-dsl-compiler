@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.5.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.6.0`。模块版本与 CLI 版本保持一致。
 
 ### 1.1 适用场景
 
@@ -113,8 +113,11 @@ build_project(sources, entry, config) -> ProjectResult
 程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
 语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
        | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+       | [ "pub" ] "struct" ident "{" fields "}"
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
+fields := ident [ ":" type ] ( "," ident [ ":" type ] )*
+type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]" | ident
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 
 表达式 := 比较
@@ -165,8 +168,8 @@ type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 | `token.mbt` | `TokenKind` / `Token` 与工厂函数 |
 | `tokenizer.mbt` | 源码 → Token 序列，识别字符串转义、数组括号、冒号 |
 | `ast.mbt` | `Expr` / `Stmt` / `TypeAnn` / `Param` / `Program` |
-| `token.mbt` | `TokenKind` / `Token`，含 `module` / `import` / `pub` 关键字 |
-| `parser.mbt` | 递归下降解析、错误恢复、类型注解与模块声明解析 |
+| `token.mbt` | `TokenKind` / `Token`，含 `module` / `import` / `pub` / `struct` 关键字 |
+| `parser.mbt` | 递归下降解析、错误恢复、类型注解、模块与结构声明解析 |
 | `module.mbt` | 源文件、模块图、依赖检查、环检测、拓扑排序与合并 |
 | `checker.mbt` | 兼容旧 API 的基础检查：`CheckReport` |
 | `semantic.mbt` | 类型规则、函数签名、注解校验、数组元素一致性 |
@@ -209,14 +212,20 @@ Expr
 Stmt
  ├─ Let(String, TypeAnn, Expr)
  ├─ ExprStmt(Expr)
- └─ FunctionDefinition(String, Array[Param], TypeAnn, Expr)
+ ├─ FunctionDefinition(String, Array[Param], TypeAnn, Expr)
+ └─ StructDefinition(String, Array[Param])
+
+Expr (节选新增)
+ ├─ StructLit(String, Array[(String, Expr)])
+ └─ FieldAccess(Expr, String)
 
 TypeAnn
  ├─ Unknown
  ├─ TInt
  ├─ TBool
  ├─ TString
- └─ TArray(TypeAnn)
+ ├─ TArray(TypeAnn)
+ └─ TNamed(String)
 
 Program {
   module_name : String
@@ -251,6 +260,7 @@ DiagnosticBag { items : Array[Diagnostic] }
 - `E010` - `E024`：语法、类型注解、数组括号、调用与返回注解错误；
 - `E025` - `E027`：`pub` 位置与模块/导入名称语法错误；
 - `E030` - `E033`：重名模块、未知导入、循环依赖与入口缺失；
+- `E034` - `E037`：struct 语法、未知结构体、未知字段与非法字段访问；
 - `E101` - `E106`：类型与运算错误；
 - `W001` / `I001`：非阻断提示；
 - `ECLI`：命令行参数错误；
@@ -382,6 +392,7 @@ bash scripts/verify-codegen.sh
 | 格式化 | 紧凑/默认模式、字符串转义、数组、函数、类型注解 |
 | 代码生成 | 按需 helper、类型注解、可编译生成代码 |
 | 模块系统 | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译 |
+| 类型系统 | struct 声明/构造/字段访问、类型注解、错误诊断、codegen、格式化、值渲染 |
 | REPL | 会话持久化、失败隔离、命令解析、类型查询、结果渲染、BOM 兼容 |
 | CLI | 命令解析、JSON/文本输出、退出码、`build` / `repl` 参数 |
 | 属性测试 | 确定性随机表达式一致性 |
