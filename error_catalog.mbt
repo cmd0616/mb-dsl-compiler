@@ -41,6 +41,7 @@ pub enum DiagnosticCode {
   UnknownStruct
   UnknownField
   InvalidFieldAccess
+  GenericSyntax
   Internal
 }
 
@@ -234,6 +235,11 @@ pub fn DiagnosticCode::invalid_field_access() -> DiagnosticCode {
   InvalidFieldAccess
 }
 
+/// 泛型函数类型参数语法错误。
+pub fn DiagnosticCode::generic_syntax() -> DiagnosticCode {
+  GenericSyntax
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -280,6 +286,7 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     UnknownStruct => "E035"
     UnknownField => "E036"
     InvalidFieldAccess => "E037"
+    GenericSyntax => "E038"
     Internal => "E999"
   }
 }
@@ -335,6 +342,7 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     UnknownStruct => "struct type is not declared"
     UnknownField => "field does not exist on the struct type"
     InvalidFieldAccess => "field access requires a struct value"
+    GenericSyntax => "invalid generic type parameter syntax"
     Internal => "unclassified diagnostic"
   }
 }
@@ -380,6 +388,7 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E035" => UnknownStruct
     "E036" => UnknownField
     "E037" => InvalidFieldAccess
+    "E038" => GenericSyntax
     _ => Internal
   }
 }
@@ -423,6 +432,7 @@ pub fn render_diagnostic_catalog() -> String {
   "E035  UNKNOWN_STRUCT       struct type is not declared\n" +
   "E036  UNKNOWN_FIELD        field does not exist on the struct type\n" +
   "E037  INVALID_FIELD_ACCESS field access requires a struct value\n" +
+  "E038  GENERIC_SYNTAX       invalid generic type parameter syntax\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +

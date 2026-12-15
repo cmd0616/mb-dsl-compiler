@@ -7,6 +7,7 @@ ROOT_WIN="$(printf '%s' "$ROOT" | sed -E 's#^/mnt/([a-zA-Z])/#\1:/#; s#^/([a-zA-
 TMP_DIR_WIN="$ROOT_WIN/.codegen-check"
 SOURCE='fn firstString(xs : Array[String]) -> String = first(xs); let xs : Array[String] = ["a", "b"]; firstString(xs)'
 STRUCT_SOURCE='struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.x'
+GENERIC_SOURCE='fn identity[T](x : T) -> T = x; identity(42)'
 
 cd "$ROOT"
 rm -rf "$TMP_DIR"
@@ -51,3 +52,16 @@ fi
 
 "$MOON" check "$TMP_DIR_WIN"
 echo "generated struct code check passed"
+
+# 验证泛型函数的生成代码可编译
+"$MOON" run cmd/main -- codegen "$GENERIC_SOURCE" \
+  | sed -n '/^code:$/,$p' \
+  | tail -n +2 > "$TMP_DIR/main.mbt"
+
+if ! grep -q '^fn\[T\] identity' "$TMP_DIR/main.mbt"; then
+  echo "generated generic code does not contain generic function" >&2
+  exit 1
+fi
+
+"$MOON" check "$TMP_DIR_WIN"
+echo "generated generic code check passed"

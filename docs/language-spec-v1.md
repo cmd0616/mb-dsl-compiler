@@ -32,11 +32,12 @@
 ```text
 程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
 语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
-       | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+       | [ "pub" ] "fn" ident [ "[" typeparams "]" ] "(" params ")" [ "->" type ] "=" 表达式
        | [ "pub" ] "struct" ident "{" fields "}"
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
 fields := ident [ ":" type ] ( "," ident [ ":" type ] )*
+typeparams := ident ( "," ident )*
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]" | ident
 表达式 := 比较
 比较   := 加法 ( ( ">" | "<" ) 加法 )*
@@ -56,6 +57,7 @@ args   := 表达式 ( "," 表达式 )*
 
 - `let` 引入变量绑定，可选类型注解会以严格兼容规则校验初始值类型。
 - `fn` 定义单表达式函数体；参数可带类型注解，`-> T` 声明返回类型。
+- 函数名后可跟类型参数列表 `[T, U]` 定义泛型函数；类型变量可在参数与返回注解中使用（如 `fn identity[T](x : T) -> T = x`）。类型变量在静态检查中与任意类型兼容，暂不做调用点特化；类型参数语法错误报 `E038`。
 - `module name` 声明文件所属模块名；`import name` 声明对其他模块的依赖；两者都位于语句之前，以 `;` 分隔。
 - `pub` 只能修饰 `let`、`fn` 与 `struct` 声明，用于标记导出名；修饰表达式会产生 `E025`。
 - `struct Name { field: T, ... }` 声明结构体类型；`Name { field: expr }` 构造值；`value.field` 访问字段。类型名必须是已声明的 struct，否则报 `E035`；未知字段报 `E036`；对非结构体值访问字段报 `E037`。
@@ -129,6 +131,7 @@ v1 的值域与类型规则如下：
 | 未知结构体类型 | `E035` | Error |
 | 未知字段 | `E036` | Error |
 | 非法字段访问 | `E037` | Error |
+| 泛型类型参数语法错误 | `E038` | Error |
 | 运算/调用参数类型不匹配 | `E101` / `E102` | Error |
 | 除零 | `E103` | Error |
 | 条件不是 Bool | `E104` | Error |
@@ -192,7 +195,7 @@ moon run cmd/main -- format "let x=1+2;x"
 
 v1 不承诺以下能力：
 
-- 用户自定义泛型、类型类与高阶类型注解
+- 类型类、高阶类型注解与调用点泛型特化
 - 类型推导的完整 Hindley-Milner 实现
 - 完整的模块可见性强制（当前合并后共享单一名字空间）
 - 真实 wasm/wasm-gc 后端产物

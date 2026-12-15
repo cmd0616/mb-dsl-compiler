@@ -848,3 +848,93 @@ test "第十阶段：struct 在 REPL 中持久化" {
   assert_eq(accessed.value_text(), "20")
   assert_eq(session.type_of_source("p"), "Point")
 }
+
+test "第十一阶段：泛型函数定义与调用" {
+  let config = @mb-dsl-compiler.CompileConfig::default()
+  let identity = @mb-dsl-compiler.compile(
+    "fn identity[T](x : T) -> T = x; identity(42)",
+    config,
+  )
+  assert_eq(identity.success(), true)
+  assert_eq(identity.value.as_int(), 42)
+
+  let choose = @mb-dsl-compiler.compile(
+    "fn choose[T, U](a : T, b : U) -> T = a; choose(7, true)",
+    config,
+  )
+  assert_eq(choose.success(), true)
+  assert_eq(choose.value.as_int(), 7)
+
+  let head = @mb-dsl-compiler.compile(
+    "fn head[T](xs : Array[T]) -> T = first(xs); head([3, 4, 5])",
+    config,
+  )
+  assert_eq(head.success(), true)
+  assert_eq(head.value.as_int(), 3)
+
+  let string_id = @mb-dsl-compiler.compile(
+    "fn identity[T](x : T) -> T = x; identity(\"hi\")",
+    config,
+  )
+  assert_eq(string_id.success(), true)
+  assert_eq(string_id.value.to_text(), "hi")
+}
+
+test "第十一阶段：泛型类型变量兼容与 AST" {
+  let program = @mb-dsl-compiler.parse(
+    "fn identity[T](x : T) -> T = x",
+  )
+  assert_eq(program.length(), 1)
+
+  let tvar = @mb-dsl-compiler.TypeAnn::var_("T")
+  assert_eq(tvar.name(), "T")
+  assert_eq(tvar.is_var(), true)
+  assert_eq(@mb-dsl-compiler.TypeAnn::int_type().is_var(), false)
+
+  let var_type = @mb-dsl-compiler.SemanticType::var_("T")
+  assert_eq(var_type.name(), "T")
+  assert_eq(var_type.compatible(@mb-dsl-compiler.SemanticType::int_type()), true)
+  assert_eq(
+    @mb-dsl-compiler.SemanticType::int_type().strict_compatible(var_type),
+    true,
+  )
+
+  let defs = @mb-dsl-compiler.FunctionTable::from_stmts(program)
+  match defs.lookup("identity") {
+    Some(def) => {
+      assert_eq(def.is_generic(), true)
+      assert_eq(def.arity(), 1)
+    }
+    None => assert_eq(false, true)
+  }
+}
+
+test "第十一阶段：泛型格式化、代码生成与错误码" {
+  let formatted = @mb-dsl-compiler.format_source(
+    "fn identity[T](x : T) -> T = x",
+    @mb-dsl-compiler.FormatOptions::default(),
+  )
+  assert_eq(formatted.contains("fn identity[T](x : T) -> T = x"), true)
+
+  let code = @mb-dsl-compiler.generate_source(
+    "fn identity[T](x : T) -> T = x; identity(42)",
+  )
+  assert_eq(code.contains("fn[T] identity(x : T) -> T"), true)
+  assert_eq(code.contains("identity(42)"), true)
+
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E038"), true)
+  assert_eq(
+    @mb-dsl-compiler.DiagnosticCode::from_text("E038").description().contains("generic"),
+    true,
+  )
+}
+
+test "第十一阶段：泛型函数在 REPL 中持久化" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let declared = session.eval("fn identity[T](x : T) -> T = x")
+  assert_eq(declared.success(), true)
+  assert_eq(declared.function_name, "identity")
+  let called = session.eval("identity(99)")
+  assert_eq(called.success(), true)
+  assert_eq(called.value_text(), "99")
+}

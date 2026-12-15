@@ -239,9 +239,9 @@ fn pass_constant_folding(stmts : Array[Stmt]) -> (Array[Stmt], OptimizeStats) {
           stats.simplified += 1
         }
       }
-      FunctionDefinition(name, params, return_type, body) => {
+      FunctionDefinition(name, type_params, params, return_type, body) => {
         let (new_body, changed) = optimize_expr(body)
-        result.push(Stmt::function_with_return(name, params, return_type, new_body))
+        result.push(Stmt::function_generic(name, type_params, params, return_type, new_body))
         if changed {
           stats.folded += 1
         }
@@ -256,7 +256,7 @@ fn stmt_uses_variable(stmt : Stmt, name : String) -> Bool {
   match stmt {
     Let(_, _, value) => has_variable(value, name)
     ExprStmt(expr) => has_variable(expr, name)
-    FunctionDefinition(_, _, _, body) => has_variable(body, name)
+    FunctionDefinition(_, _, _, _, body) => has_variable(body, name)
     StructDefinition(_, _) => false
   }
 }

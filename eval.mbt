@@ -55,7 +55,7 @@ pub fn eval(stmts : Array[Stmt]) -> Int {
       ExprStmt(expr) => {
         last = value_of(expr, env)
       }
-      FunctionDefinition(_, _, _, _) => ()
+      FunctionDefinition(_, _, _, _, _) => ()
       StructDefinition(_, _) => ()
     }
   }

@@ -8,6 +8,7 @@ fn moonbit_type(ty : TypeAnn) -> String {
     TString => "String"
     TArray(element) => "Array[" + moonbit_type(element) + "]"
     TNamed(name) => name
+    TVar(name) => name
   }
 }
 
@@ -196,6 +197,7 @@ fn inferred_return_type(expr : Expr, types : Map[String, String]) -> String {
 
 fn gen_function(
   name : String,
+  type_params : Array[String],
   params : Array[Param],
   return_type : TypeAnn,
   body : Expr,
@@ -215,7 +217,20 @@ fn gen_function(
   } else {
     moonbit_type(return_type)
   }
-  "fn " + name + "(" + signature + ") -> " + result_type +
+  let mut generic_prefix = "fn "
+  if type_params.length() > 0 {
+    let mut params_text = ""
+    let mut j = 0
+    while j < type_params.length() {
+      if j > 0 {
+        params_text = params_text + ", "
+      }
+      params_text = params_text + type_params[j]
+      j += 1
+    }
+    generic_prefix = "fn[" + params_text + "] "
+  }
+  generic_prefix + name + "(" + signature + ") -> " + result_type +
     " {\n  " + gen_expr(body, types) + "\n}\n"
 }
 
@@ -274,7 +289,7 @@ fn collect_helper_names(stmts : Array[Stmt], types : Map[String, String], result
         types[name] = inferred
       }
       ExprStmt(expr) => helper_name_for_expr(expr, types, result)
-      FunctionDefinition(_, _, _, body) => helper_name_for_expr(body, types, result)
+      FunctionDefinition(_, _, _, _, body) => helper_name_for_expr(body, types, result)
       StructDefinition(_, _) => ()
     }
   }
@@ -328,8 +343,8 @@ pub fn generate(stmts : Array[Stmt]) -> String {
   }
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, params, return_type, body) => {
-        out = out + gen_function(name, params, return_type, body, types) + "\n"
+      FunctionDefinition(name, type_params, params, return_type, body) => {
+        out = out + gen_function(name, type_params, params, return_type, body, types) + "\n"
       }
       StructDefinition(name, fields) => {
         out = out + "struct " + name + " {\n"
@@ -355,7 +370,7 @@ pub fn generate(stmts : Array[Stmt]) -> String {
       ExprStmt(expr) => {
         out = out + "  let _ = " + gen_expr(expr, types) + "\n"
       }
-      FunctionDefinition(_, _, _, _) => ()
+      FunctionDefinition(_, _, _, _, _) => ()
       StructDefinition(_, _) => ()
     }
   }

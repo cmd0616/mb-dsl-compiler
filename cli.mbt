@@ -284,7 +284,7 @@ pub fn help_text() -> String {
 
 /// 版本文本。
 pub fn version_text() -> String {
-  "mb-dsl-compiler 0.6.0\n"
+  "mb-dsl-compiler 0.7.0\n"
 }
 
 /// 请求摘要。

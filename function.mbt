@@ -3,6 +3,7 @@
 /// 函数定义：名称 + 参数列表 + 函数体。
 pub struct FunctionDef {
   name : String
+  type_params : Array[String]
   params : Array[Param]
   return_type : TypeAnn
   body : Expr
@@ -14,12 +15,12 @@ pub fn FunctionDef::new(name : String, params : Array[String], body : Expr) -> F
   for param in params {
     typed.push(Param::untyped(param))
   }
-  { name: name, params: typed, return_type: TypeAnn::unknown(), body: body }
+  { name: name, type_params: [], params: typed, return_type: TypeAnn::unknown(), body: body }
 }
 
 /// 创建带注解参数的函数定义。
 pub fn FunctionDef::typed(name : String, params : Array[Param], body : Expr) -> FunctionDef {
-  { name: name, params: params, return_type: TypeAnn::unknown(), body: body }
+  { name: name, type_params: [], params: params, return_type: TypeAnn::unknown(), body: body }
 }
 
 /// 创建带参数与返回注解的函数定义。
@@ -29,7 +30,23 @@ pub fn FunctionDef::with_return(
   return_type : TypeAnn,
   body : Expr,
 ) -> FunctionDef {
-  { name: name, params: params, return_type: return_type, body: body }
+  { name: name, type_params: [], params: params, return_type: return_type, body: body }
+}
+
+/// 创建泛型函数定义。
+pub fn FunctionDef::generic(
+  name : String,
+  type_params : Array[String],
+  params : Array[Param],
+  return_type : TypeAnn,
+  body : Expr,
+) -> FunctionDef {
+  { name: name, type_params: type_params, params: params, return_type: return_type, body: body }
+}
+
+/// 是否为泛型函数。
+pub fn FunctionDef::is_generic(self : FunctionDef) -> Bool {
+  self.type_params.length() > 0
 }
 
 /// 参数数量。
@@ -52,8 +69,8 @@ pub fn FunctionTable::from_stmts(stmts : Array[Stmt]) -> FunctionTable {
   let table = FunctionTable::new()
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, params, return_type, body) => {
-        table.register(FunctionDef::with_return(name, params, return_type, body))
+      FunctionDefinition(name, type_params, params, return_type, body) => {
+        table.register(FunctionDef::generic(name, type_params, params, return_type, body))
       }
       _ => ()
     }
@@ -153,7 +170,7 @@ pub fn calls_in(stmts : Array[Stmt]) -> Array[String] {
     match stmt {
       Let(_, _, value) => collect_calls(value, result)
       ExprStmt(expr) => collect_calls(expr, result)
-      FunctionDefinition(_, _, _, body) => collect_calls(body, result)
+      FunctionDefinition(_, _, _, _, body) => collect_calls(body, result)
       StructDefinition(_, _) => ()
     }
   }

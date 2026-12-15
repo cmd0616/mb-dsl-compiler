@@ -9,6 +9,7 @@ pub enum TypeAnn {
   TString
   TArray(TypeAnn)
   TNamed(String)
+  TVar(String)
 }
 
 /// 构造无注解类型。
@@ -46,6 +47,19 @@ pub fn TypeAnn::named(name : String) -> TypeAnn {
   TNamed(name)
 }
 
+/// 构造类型变量注解（泛型函数参数）。
+pub fn TypeAnn::var_(name : String) -> TypeAnn {
+  TVar(name)
+}
+
+/// 是否为类型变量。
+pub fn TypeAnn::is_var(self : TypeAnn) -> Bool {
+  match self {
+    TVar(_) => true
+    _ => false
+  }
+}
+
 /// 是否为无注解类型。
 pub fn TypeAnn::is_unknown(self : TypeAnn) -> Bool {
   self == Unknown
@@ -61,6 +75,7 @@ pub fn TypeAnn::name(self : TypeAnn) -> String {
     TArray(Unknown) => "Array"
     TArray(element) => "Array[" + element.name() + "]"
     TNamed(name) => name
+    TVar(name) => name
   }
 }
 
@@ -100,7 +115,7 @@ pub enum Expr {
 pub enum Stmt {
   Let(String, TypeAnn, Expr)
   ExprStmt(Expr)
-  FunctionDefinition(String, Array[Param], TypeAnn, Expr)
+  FunctionDefinition(String, Array[String], Array[Param], TypeAnn, Expr)
   StructDefinition(String, Array[Param])
 }
 
@@ -179,12 +194,12 @@ fn untyped_params(params : Array[String]) -> Array[Param] {
 
 /// 构造函数定义语句（无注解参数与返回值，兼容旧 API）。
 pub fn Stmt::function(name : String, params : Array[String], body : Expr) -> Stmt {
-  FunctionDefinition(name, untyped_params(params), Unknown, body)
+  FunctionDefinition(name, [], untyped_params(params), Unknown, body)
 }
 
 /// 构造函数定义语句（带参数注解，无返回注解）。
 pub fn Stmt::function_typed(name : String, params : Array[Param], body : Expr) -> Stmt {
-  FunctionDefinition(name, params, Unknown, body)
+  FunctionDefinition(name, [], params, Unknown, body)
 }
 
 /// 构造函数定义语句（带参数与返回注解）。
@@ -194,7 +209,18 @@ pub fn Stmt::function_with_return(
   return_type : TypeAnn,
   body : Expr,
 ) -> Stmt {
-  FunctionDefinition(name, params, return_type, body)
+  FunctionDefinition(name, [], params, return_type, body)
+}
+
+/// 构造泛型函数定义语句。
+pub fn Stmt::function_generic(
+  name : String,
+  type_params : Array[String],
+  params : Array[Param],
+  return_type : TypeAnn,
+  body : Expr,
+) -> Stmt {
+  FunctionDefinition(name, type_params, params, return_type, body)
 }
 
 /// 构造结构体声明语句。

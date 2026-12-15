@@ -36,6 +36,7 @@
 | `E035` | `UNKNOWN_STRUCT` | Error | 使用了未声明的结构体类型 | 先声明 struct 或修正类型名 |
 | `E036` | `UNKNOWN_FIELD` | Error | 字段在结构体类型中不存在 | 检查字段名与 struct 声明 |
 | `E037` | `INVALID_FIELD_ACCESS` | Error | 字段访问的对象不是结构体值 | 对结构体值使用 `.` 访问字段 |
+| `E038` | `GENERIC_SYNTAX` | Error | 泛型类型参数语法错误 | 检查 `[T, U]` 参数列表格式 |
 | `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
 | `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
 | `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |

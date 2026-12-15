@@ -10,6 +10,7 @@ priv struct Parser {
   imports : Array[String]
   exports : Array[String]
   known_types : Map[String, Bool]
+  mut type_params : Array[String]
 }
 
 /// 解析结果：语句与解析阶段诊断。
@@ -74,6 +75,7 @@ fn Parser::new(tokens : Array[Token]) -> Parser {
     imports: [],
     exports: [],
     known_types: known,
+    type_params: [],
   }
 }
 
@@ -162,8 +164,21 @@ fn base_type_from_text(text : String) -> TypeAnn {
   }
 }
 
+fn is_type_param(params : Array[String], name : String) -> Bool {
+  let mut found = false
+  for param in params {
+    if param == name {
+      found = true
+    }
+  }
+  found
+}
+
 fn parse_type_ann(p : Parser) -> TypeAnn {
   let token = p.advance()
+  if token.kind == Ident && is_type_param(p.type_params, token.text) {
+    return TypeAnn::var_(token.text)
+  }
   if token.kind == Ident && p.known_types.get(token.text) == Some(true) {
     return TypeAnn::named(token.text)
   }
@@ -444,6 +459,27 @@ fn parse_struct_stmt(p : Parser) -> Stmt {
   Stmt::struct_def(name, fields)
 }
 
+fn parse_type_params(p : Parser) -> Array[String] {
+  let result : Array[String] = []
+  if p.eat(LBracket) {
+    if p.check(Ident) {
+      result.push(p.advance().text)
+      while p.eat(Comma) {
+        if p.check(Ident) {
+          result.push(p.advance().text)
+        } else {
+          p.add_error("E038", "expected type parameter name", p.current_position())
+          break
+        }
+      }
+    } else {
+      p.add_error("E038", "expected type parameter name", p.current_position())
+    }
+    let _ = p.expect(RBracket, "E038", "expected ']' after type parameters")
+  }
+  result
+}
+
 fn parse_fn_stmt(p : Parser) -> Stmt {
   let _ = p.advance()
   let mut name = ""
@@ -452,21 +488,26 @@ fn parse_fn_stmt(p : Parser) -> Stmt {
   } else {
     p.add_error("E013", "expected function name", p.current_position())
   }
+  let saved_type_params = p.type_params
+  let type_params = parse_type_params(p)
+  p.type_params = type_params
   if p.check(LParen) {
     let params = parse_params(p)
     let return_type = if p.eat(Arrow) { parse_type_ann(p) } else { TypeAnn::unknown() }
     let _ = p.expect(Assign, "E014", "expected '=' after function signature")
     let body = parse_expr(p)
-    Stmt::function_with_return(name, params, return_type, body)
+    p.type_params = saved_type_params
+    Stmt::function_generic(name, type_params, params, return_type, body)
   } else {
     p.add_error("E018", "expected '(' after function name", p.current_position())
-    Stmt::function_typed(name, [], Expr::num(0))
+    p.type_params = saved_type_params
+    Stmt::function_generic(name, [], [], TypeAnn::unknown(), Expr::num(0))
   }
 }
 
 fn is_exportable(stmt : Stmt) -> Bool {
   match stmt {
-    FunctionDefinition(_, _, _, _) => true
+    FunctionDefinition(_, _, _, _, _) => true
     Let(_, _, _) => true
     StructDefinition(_, _) => true
     ExprStmt(_) => false
@@ -475,7 +516,7 @@ fn is_exportable(stmt : Stmt) -> Bool {
 
 fn declared_name(stmt : Stmt) -> String {
   match stmt {
-    FunctionDefinition(name, _, _, _) => name
+    FunctionDefinition(name, _, _, _, _) => name
     Let(name, _, _) => name
     StructDefinition(name, _) => name
     ExprStmt(_) => ""

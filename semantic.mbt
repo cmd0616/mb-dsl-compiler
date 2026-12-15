@@ -8,6 +8,7 @@ pub enum SemanticType {
   SString
   SArray(SemanticType)
   SNamed(String)
+  SVar(String)
   SUnknown
 }
 
@@ -36,6 +37,11 @@ pub fn SemanticType::array_of(element : SemanticType) -> SemanticType {
   SArray(element)
 }
 
+/// 构造类型变量。
+pub fn SemanticType::var_(name : String) -> SemanticType {
+  SVar(name)
+}
+
 /// 构造未知类型。
 pub fn SemanticType::unknown() -> SemanticType {
   SUnknown
@@ -60,6 +66,7 @@ pub fn SemanticType::name(self : SemanticType) -> String {
     SArray(SUnknown) => "Array"
     SArray(element) => "Array[" + element.name() + "]"
     SNamed(name) => name
+    SVar(name) => name
     SUnknown => "Unknown"
   }
 }
@@ -72,6 +79,8 @@ fn array_compatible(left : SemanticType, right : SemanticType) -> Bool {
 pub fn SemanticType::compatible(self : SemanticType, other : SemanticType) -> Bool {
   match (self, other) {
     (SArray(a), SArray(b)) => array_compatible(a, b)
+    (SVar(_), _) => true
+    (_, SVar(_)) => true
     _ => self == other || self == SUnknown || other == SUnknown
   }
 }
@@ -86,6 +95,8 @@ pub fn SemanticType::strict_compatible(self : SemanticType, expected : SemanticT
   }
   match (self, expected) {
     (SArray(a), SArray(b)) => b == SUnknown || a == SUnknown || a.strict_compatible(b)
+    (SVar(_), _) => true
+    (_, SVar(_)) => true
     _ => self == expected
   }
 }
@@ -242,6 +253,7 @@ fn type_ann_to_semantic(ty : TypeAnn) -> SemanticType {
     TString => SString
     TArray(element) => SArray(type_ann_to_semantic(element))
     TNamed(name) => SNamed(name)
+    TVar(name) => SVar(name)
   }
 }
 
@@ -532,7 +544,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
   }
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, params, return_type, _) => {
+      FunctionDefinition(name, _, params, return_type, _) => {
         let param_types : Array[SemanticType] = []
         for param in params {
           param_types.push(type_ann_to_semantic(param.ty))
@@ -568,7 +580,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       ExprStmt(expr) => {
         let _ = infer(expr, env, funcs, report, statement)
       }
-      FunctionDefinition(name, params, return_type, body) => {
+      FunctionDefinition(name, _, params, return_type, body) => {
         let scope = SemanticEnv::new()
         for stmt_def in stmts {
           match stmt_def {

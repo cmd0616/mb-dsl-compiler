@@ -144,13 +144,22 @@ pub fn format_stmt(stmt : Stmt, opts : FormatOptions, depth : Int) -> String {
       pad + prefix + " = " + format_expr(value, opts)
     }
     ExprStmt(expr) => pad + format_expr(expr, opts)
-    FunctionDefinition(name, params, return_type, body) => {
+    FunctionDefinition(name, type_params, params, return_type, body) => {
       let arrow = if return_type == TypeAnn::unknown() {
         ""
       } else {
         " -> " + return_type.name()
       }
-      pad + "fn " + name + "(" + format_params(params) + ")" + arrow +
+      let generic = if type_params.length() > 0 {
+        let parts : Array[String] = []
+        for param in type_params {
+          parts.push(param)
+        }
+        "[" + join_text(parts, ", ") + "]"
+      } else {
+        ""
+      }
+      pad + "fn " + name + generic + "(" + format_params(params) + ")" + arrow +
         " = " + format_expr(body, opts)
     }
     StructDefinition(name, fields) => {
@@ -202,7 +211,7 @@ pub fn let_count(stmts : Array[Stmt]) -> Int {
     match stmt {
       Let(_, _, _) => count += 1
       ExprStmt(_) => ()
-      FunctionDefinition(_, _, _, _) => ()
+      FunctionDefinition(_, _, _, _, _) => ()
       StructDefinition(_, _) => ()
     }
   }

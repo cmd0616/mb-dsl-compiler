@@ -4,6 +4,28 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.7.0] - 2026-12-15
+
+### Added
+
+- User-defined generic functions: `fn name[T, U](params) -> T = expr` with one or more type parameters.
+- Type variables across the pipeline: `TypeAnn::TVar`, `SemanticType::SVar`, `FunctionDef::type_params`.
+- Generic function code generation to MoonBit `fn[T, U] name(...)`.
+- Type-variable compatibility: `SVar` is compatible with any type in both dynamic and strict checking.
+- Diagnostic `E038` for invalid generic type parameter syntax.
+- Generic function support in formatter, optimizer, checker, function table and REPL.
+- Generated-code verification for generic functions.
+
+### Changed
+
+- `FunctionDef::generic()` and `Stmt::function_generic()` added; existing constructors remain compatible (empty type parameters).
+- Module and CLI versions are unified at `0.7.0`.
+
+### Known limitations
+
+- Generic return annotations are checked loosely: a type variable is compatible with any declared return type at definition time; call-site specialization is not yet performed.
+- Functions named after builtins (e.g. `first`) are still shadowed by builtin dispatch.
+
 ## [0.6.0] - 2026-12-15
 
 ### Added

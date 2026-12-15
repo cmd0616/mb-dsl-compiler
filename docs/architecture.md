@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.6.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.7.0`。模块版本与 CLI 版本保持一致。
 
 ### 1.1 适用场景
 
@@ -112,11 +112,12 @@ build_project(sources, entry, config) -> ProjectResult
 ```text
 程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
 语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
-       | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+       | [ "pub" ] "fn" ident [ "[" typeparams "]" ] "(" params ")" [ "->" type ] "=" 表达式
        | [ "pub" ] "struct" ident "{" fields "}"
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
 fields := ident [ ":" type ] ( "," ident [ ":" type ] )*
+typeparams := ident ( "," ident )*
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]" | ident
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]"
 
@@ -212,7 +213,7 @@ Expr
 Stmt
  ├─ Let(String, TypeAnn, Expr)
  ├─ ExprStmt(Expr)
- ├─ FunctionDefinition(String, Array[Param], TypeAnn, Expr)
+ ├─ FunctionDefinition(String, Array[String], Array[Param], TypeAnn, Expr)
  └─ StructDefinition(String, Array[Param])
 
 Expr (节选新增)
@@ -225,7 +226,8 @@ TypeAnn
  ├─ TBool
  ├─ TString
  ├─ TArray(TypeAnn)
- └─ TNamed(String)
+ ├─ TNamed(String)
+ └─ TVar(String)
 
 Program {
   module_name : String
@@ -261,6 +263,7 @@ DiagnosticBag { items : Array[Diagnostic] }
 - `E025` - `E027`：`pub` 位置与模块/导入名称语法错误；
 - `E030` - `E033`：重名模块、未知导入、循环依赖与入口缺失；
 - `E034` - `E037`：struct 语法、未知结构体、未知字段与非法字段访问；
+- `E038`：泛型类型参数语法错误；
 - `E101` - `E106`：类型与运算错误；
 - `W001` / `I001`：非阻断提示；
 - `ECLI`：命令行参数错误；
@@ -392,7 +395,7 @@ bash scripts/verify-codegen.sh
 | 格式化 | 紧凑/默认模式、字符串转义、数组、函数、类型注解 |
 | 代码生成 | 按需 helper、类型注解、可编译生成代码 |
 | 模块系统 | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译 |
-| 类型系统 | struct 声明/构造/字段访问、类型注解、错误诊断、codegen、格式化、值渲染 |
+| 类型系统 | struct 声明/构造/字段访问、泛型函数与类型变量、类型注解、错误诊断、codegen、格式化、值渲染 |
 | REPL | 会话持久化、失败隔离、命令解析、类型查询、结果渲染、BOM 兼容 |
 | CLI | 命令解析、JSON/文本输出、退出码、`build` / `repl` 参数 |
 | 属性测试 | 确定性随机表达式一致性 |
@@ -416,7 +419,7 @@ bash scripts/verify-codegen.sh
 
 ## 10. 已知边界
 
-1. 数组元素类型参数化仅覆盖内建 `Array[T]`，不支持用户自定义泛型；
+1. 支持用户自定义泛型函数 `fn name[T](...)`，类型变量在检查中与任意类型兼容；调用点特化尚未实现，返回注解不做实参绑定校验；
 2. `Unknown` 仅保留给未注解参数、前向引用和空数组元素，显式注解使用严格兼容；
 3. 模块系统支持 `module` / `import` / `pub` 与依赖排序，但不强制可见性、也没有包管理；合并后各模块共享单一名字空间；
 4. REPL 已实现（持久变量/函数、`:help`/`:env`/`:type` 等命令），但没有 LSP 或增量编译；

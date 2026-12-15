@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.6.0`
+Current version: `0.7.0`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -72,11 +72,12 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 ```
 程序   := [ "module" ident ";" ] [ "import" ident ";" ]* 语句 ( ";" 语句 )*
 语句   := [ "pub" ] "let" ident [ ":" type ] "=" 表达式
-       | [ "pub" ] "fn" ident "(" params ")" [ "->" type ] "=" 表达式
+       | [ "pub" ] "fn" ident [ "[" typeparams "]" ] "(" params ")" [ "->" type ] "=" 表达式
        | [ "pub" ] "struct" ident "{" fields "}"
        | 表达式
 params := ident [ ":" type ] ( "," ident [ ":" type ] )*
 fields := ident [ ":" type ] ( "," ident [ ":" type ] )*
+typeparams := ident ( "," ident )*
 type   := "Int" | "Bool" | "String" | "Array" | "Array[" type "]" | ident
 后缀   := 主表达式 ( "." ident )*
 主表达式 := ... | ident "{" ( ident ":" 表达式 ( "," ident ":" 表达式 )* )? "}"
@@ -136,7 +137,7 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 97 tests passed
+moon test                        # 101 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
@@ -162,6 +163,7 @@ bash scripts/verify-codegen.sh   # generated code compiles
 18. `build_project()` 把多源文件按依赖顺序合并为单一 Program，诊断携带文件来源
 19. REPL 会话跨行持久化变量与函数，失败输入隔离，支持 `:help` / `:env` / `:type` / `:clear` / `:quit`
 20. 用户自定义 `struct` 类型：声明、构造、字段访问，覆盖类型检查、求值、codegen、格式化与 REPL
+21. 泛型函数：`fn name[T](x : T) -> T = x`，支持多类型参数，类型变量贯穿语义与代码生成
 
 ## License
 

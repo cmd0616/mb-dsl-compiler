@@ -354,7 +354,7 @@ pub fn eval_value_stmts_with_functions(
         last = outcome.value
         diagnostics.merge(outcome.diagnostics)
       }
-      FunctionDefinition(_, _, _, _) => ()
+      FunctionDefinition(_, _, _, _, _) => ()
       StructDefinition(_, _) => ()
     }
     statement += 1
@@ -384,7 +384,7 @@ pub fn eval_with_trace(stmts : Array[Stmt]) -> (ValueEnv, Array[String]) {
         let v = eval_value_in(expr, env, funcs)
         bindings.push("result=" + v.to_text())
       }
-      FunctionDefinition(_, _, _, _) => ()
+      FunctionDefinition(_, _, _, _, _) => ()
       StructDefinition(_, _) => ()
     }
   }
