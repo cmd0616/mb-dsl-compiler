@@ -4,6 +4,28 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.8.0] - 2026-12-15
+
+### Added
+
+- Language Server Protocol support over stdio (`cmd/lsp`), built on JSON-RPC 2.0.
+- `jsonrpc.mbt`: request parsing, response/notification construction, standard error codes (-32700/-32600/-32601/-32602/-32603), Content-Length frame parsing and UTF-8 byte-length accounting.
+- `lsp.mbt`: server state machine with lifecycle (`initialize`/`shutdown`/`exit`), document sync (`didOpen`/`didChange`/`didClose`), `publishDiagnostics`, `textDocument/hover`, `textDocument/completion` and `textDocument/definition`.
+- Hover type inference reusing REPL session evaluation over the document context.
+- Completion candidates covering keywords, builtin types and builtin functions.
+- Comprehensive LSP test suite (`lsp_test.mbt`) with 12 tests covering protocol, frames, lifecycle, diagnostics, document sync, hover, completion, definition and UTF-8 handling.
+- LSP documentation under `docs/lsp.md`.
+
+### Changed
+
+- Module and CLI versions are unified at `0.8.0`.
+
+### Known limitations
+
+- Document sync uses full-text mode (`textDocumentSync: 2`); incremental range edits are not implemented.
+- Definition jumping returns a placeholder location; full symbol resolution is not implemented.
+- Completion candidates are a static set; custom symbols from the current session are not included.
+
 ## [0.7.0] - 2026-12-15
 
 ### Added

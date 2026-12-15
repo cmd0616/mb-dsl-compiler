@@ -186,7 +186,7 @@ pub fn parse_repl_command(line : String) -> ReplCommand {
 
 /// REPL 启动横幅。
 pub fn repl_banner() -> String {
-  "mb-dsl-compiler REPL 0.7.0 - type :help for commands\n"
+  "mb-dsl-compiler REPL 0.8.0 - type :help for commands\n"
 }
 
 /// REPL 帮助文本。

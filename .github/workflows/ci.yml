@@ -32,3 +32,6 @@ jobs:
 
       - name: Verify generated code compiles
         run: bash scripts/verify-codegen.sh
+
+      - name: Verify LSP protocol smoke test
+        run: bash scripts/verify-lsp.sh

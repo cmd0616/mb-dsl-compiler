@@ -76,7 +76,7 @@ bash scripts/verify-codegen.sh
 ```text
 feat: add array literal support
 fix: correct branch type diagnostic
-docs: synchronize architecture with v0.7.0
+docs: synchronize architecture with v0.8.0
 test: add deterministic property tests
 chore: unify module and CLI version
 ```

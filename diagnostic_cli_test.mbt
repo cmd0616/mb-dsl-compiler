@@ -76,7 +76,7 @@ test "CLI：默认解析与版本帮助" {
     None => assert_eq(1, 0)
   }
   assert_eq(@mb-dsl-compiler.help_text().contains("mb-dsl-compiler"), true)
-  assert_eq(@mb-dsl-compiler.version_text().contains("0.7.0"), true)
+  assert_eq(@mb-dsl-compiler.version_text().contains("0.8.0"), true)
 }
 
 test "CLI：命令与选项解析" {
