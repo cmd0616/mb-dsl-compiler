@@ -4,6 +4,30 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.9.0] - 2026-12-16
+
+### Added
+
+- **Module visibility enforcement**: cross-module references now require importing the defining module and marking the declaration `pub`; new stable diagnostic `E039 INVISIBLE_NAME`.
+- **LSP advanced capabilities**: `textDocument/semanticTokens/full` (8-type legend), `textDocument/signatureHelp` (user and builtin signatures with active parameter), and `textDocument/codeAction` (quick fixes for `E001`, `E017`, `W001`).
+- **Quality infrastructure**: coverage script with summary/HTML reports, five native `moon bench` benchmarks, and a mutation-testing script with an 80% CI threshold (current score 90%).
+- **Release automation**: tag-triggered workflow creates GitHub Releases with SHA-256 source checksums; multi-platform CI matrix across Ubuntu, Windows and macOS.
+- **Project governance**: issue/PR templates, CODEOWNERS, DCO sign-off check, contributing guide and checksum generation.
+- `DiagnosticCode::all()` for exhaustive catalog validation.
+
+### Changed
+
+- User-defined functions now take precedence over same-named builtins; generic call sites specialize result types from actual arguments.
+- LSP symbol locations use declaration-pattern matching; completion after `x.` returns only struct fields.
+- Test assertions tightened (exact definition ranges instead of loose substring checks); 123 tests passing.
+- Module, CLI, REPL and LSP serverInfo versions unified at `0.9.0`.
+
+### Known limitations
+
+- LSP symbol resolution remains current-document only (no cross-file indexing).
+- Editors must launch the compiled `lsp` binary, not `moon run cmd/lsp`.
+- One equivalent mutant remains in `lsp_symbols.mbt` (loop bound under a token stream with trailing EOF).
+
 ## [0.8.1] - 2026-12-16
 
 ### Fixed

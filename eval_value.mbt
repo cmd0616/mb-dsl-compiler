@@ -124,20 +124,7 @@ fn eval_call_diag(
     diagnostics.error("E019", "call depth exceeded in function: " + name, position)
     return Value::int(0)
   }
-  let arity = builtin_arity(name)
-  if arity >= 0 {
-    if arity != values.length() {
-      diagnostics.error(
-        "E018",
-        "function '" + name + "' expects " + arity.to_string() +
-          " arguments, got " + values.length().to_string(),
-        position,
-      )
-      return Value::int(0)
-    }
-    validate_builtin_args(name, values, diagnostics, position)
-    return call_builtin(name, values)
-  }
+  // 用户定义函数优先于内置函数，允许覆盖如 first/len 等内置名。
   match funcs.lookup(name) {
     Some(func) => {
       if func.params.length() != values.length() {
@@ -155,13 +142,26 @@ fn eval_call_diag(
         local_scope.set(func.params[i].name, values[i])
         i += 1
       }
-      eval_expr_diag(func.body, local_scope, diagnostics, position, funcs, depth + 1)
+      return eval_expr_diag(func.body, local_scope, diagnostics, position, funcs, depth + 1)
     }
-    None => {
-      diagnostics.error("E017", "unknown function: " + name, position)
-      Value::int(0)
-    }
+    None => ()
   }
+  let arity = builtin_arity(name)
+  if arity >= 0 {
+    if arity != values.length() {
+      diagnostics.error(
+        "E018",
+        "function '" + name + "' expects " + arity.to_string() +
+          " arguments, got " + values.length().to_string(),
+        position,
+      )
+      return Value::int(0)
+    }
+    validate_builtin_args(name, values, diagnostics, position)
+    return call_builtin(name, values)
+  }
+  diagnostics.error("E017", "unknown function: " + name, position)
+  Value::int(0)
 }
 
 fn eval_expr_diag(

@@ -15,6 +15,10 @@
 moon check
 moon test
 bash scripts/verify-codegen.sh
+bash scripts/verify-lsp.sh
+bash scripts/coverage.sh
+moon bench --no-parallelize
+python scripts/mutation_test.py
 ```
 
 验收标准：
@@ -22,7 +26,19 @@ bash scripts/verify-codegen.sh
 1. `moon check`：0 errors / 0 warnings。
 2. `moon test`：全部通过，无 skipped / flaky 测试。
 3. 生成代码验证脚本通过。
-4. README、架构文档、语言规范和错误码文档与实际实现一致。
+4. LSP 流式冒烟脚本通过。
+5. 覆盖率报告生成成功，变异测试得分不低于 80%。
+6. README、架构文档、语言规范和错误码文档与实际实现一致。
+
+## 贡献者协议（DCO）
+
+所有提交必须包含 `Signed-off-by` 行，表示你有权贡献该代码并同意项目许可证。使用 `git commit -s` 自动添加：
+
+```
+Signed-off-by: Your Name <you@example.com>
+```
+
+未签名的 PR 不会被合并。CI 会检查每个提交的签名。
 
 ## 修改约定
 
@@ -76,7 +92,7 @@ bash scripts/verify-codegen.sh
 ```text
 feat: add array literal support
 fix: correct branch type diagnostic
-docs: synchronize architecture with v0.8.1
+docs: synchronize architecture with v0.9.0
 test: add deterministic property tests
 chore: unify module and CLI version
 ```

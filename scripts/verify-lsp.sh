@@ -4,6 +4,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 MOON=${MOON:-moon}
+if ! command -v "$MOON" >/dev/null 2>&1; then
+  if [ -x "/mnt/e/MoonBit/bin/moon.exe" ]; then
+    MOON="/mnt/e/MoonBit/bin/moon.exe"
+  fi
+fi
 
 if ! command -v python3 >/dev/null 2>&1; then
   echo "python3 required for LSP smoke test" >&2

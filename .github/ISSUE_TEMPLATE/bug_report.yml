@@ -1,0 +1,60 @@
+name: Bug report
+description: Report incorrect compiler behavior, diagnostics or tooling issues
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please include a minimal reproducible example.
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: Output of `moon run cmd/main -- version`
+      placeholder: mb-dsl-compiler 0.8.1
+    validations:
+      required: true
+  - type: textarea
+    id: source
+    attributes:
+      label: Minimal source
+      description: Smallest DSL source that reproduces the issue
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: Exact command you ran
+      placeholder: moon run cmd/main -- eval "1 + true"
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - lexer/parser
+        - type system
+        - evaluator
+        - codegen
+        - modules
+        - REPL
+        - LSP
+        - docs/build
+    validations:
+      required: true

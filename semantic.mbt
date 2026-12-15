@@ -210,11 +210,12 @@ pub fn SemanticEnv::get(self : SemanticEnv, name : String) -> SemanticType? {
 pub struct FunctionSigTable {
   sigs : Map[String, Array[SemanticType]]
   results : Map[String, SemanticType]
+  type_params : Map[String, Array[String]]
 }
 
 /// 创建空函数签名表。
 pub fn FunctionSigTable::new() -> FunctionSigTable {
-  { sigs: Map([]), results: Map([]) }
+  { sigs: Map([]), results: Map([]), type_params: Map([]) }
 }
 
 /// 注册函数签名。
@@ -224,8 +225,28 @@ pub fn FunctionSigTable::register(
   params : Array[SemanticType],
   result : SemanticType,
 ) -> Unit {
+  self.register_with_type_params(name, params, result, [])
+}
+
+/// 注册函数签名（含泛型类型参数）。
+pub fn FunctionSigTable::register_with_type_params(
+  self : FunctionSigTable,
+  name : String,
+  params : Array[SemanticType],
+  result : SemanticType,
+  type_params : Array[String],
+) -> Unit {
   self.sigs[name] = params
   self.results[name] = result
+  self.type_params[name] = type_params
+}
+
+/// 查找函数的泛型类型参数。
+pub fn FunctionSigTable::generic_params(self : FunctionSigTable, name : String) -> Array[String] {
+  match self.type_params.get(name) {
+    Some(params) => params
+    None => []
+  }
 }
 
 /// 查找参数类型。
@@ -343,6 +364,50 @@ fn infer_array(
   SArray(element_type)
 }
 
+/// 在类型 t 中把类型变量替换为对应实参类型。
+fn instantiate_type(t : SemanticType, vars : Array[String], actuals : Array[SemanticType]) -> SemanticType {
+  match t {
+    SVar(name) => {
+      let mut i = 0
+      while i < vars.length() && i < actuals.length() {
+        if vars[i] == name {
+          return actuals[i]
+        }
+        i += 1
+      }
+      t
+    }
+    SArray(element) => SArray(instantiate_type(element, vars, actuals))
+    _ => t
+  }
+}
+
+/// 从函数参数声明类型与实参类型中推导各类型变量的实际类型。
+fn infer_type_arguments(
+  declared : Array[SemanticType],
+  actuals : Array[SemanticType],
+  vars : Array[String],
+) -> Array[SemanticType] {
+  let result : Array[SemanticType] = []
+  for type_var in vars {
+    let mut found = SUnknown
+    let mut i = 0
+    while i < declared.length() && i < actuals.length() {
+      if declared[i] == SVar(type_var) {
+        found = actuals[i]
+        break
+      }
+      if declared[i] == SArray(SVar(type_var)) {
+        found = SArray(actuals[i])
+        break
+      }
+      i += 1
+    }
+    result.push(found)
+  }
+  result
+}
+
 fn infer_call(
   name : String,
   args : Array[Expr],
@@ -391,6 +456,16 @@ fn infer_call(
       )
     }
     i += 1
+  }
+  match params {
+    Some(declared) => {
+      let generic_params = funcs.generic_params(name)
+      if generic_params.length() > 0 {
+        let type_args = infer_type_arguments(declared, arg_types, generic_params)
+        return instantiate_type(funcs.result(name), generic_params, type_args)
+      }
+    }
+    None => ()
   }
   if builtin_arity >= 0 {
     return builtin_result_type(name, arg_types)
@@ -544,13 +619,13 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
   }
   for stmt in stmts {
     match stmt {
-      FunctionDefinition(name, _, params, return_type, _) => {
+      FunctionDefinition(name, type_params, params, return_type, _) => {
         let param_types : Array[SemanticType] = []
         for param in params {
           param_types.push(type_ann_to_semantic(param.ty))
         }
         let result_type = type_ann_to_semantic(return_type)
-        funcs.register(name, param_types, result_type)
+        funcs.register_with_type_params(name, param_types, result_type, type_params)
         env.set(name, result_type)
       }
       StructDefinition(name, fields) => {
@@ -580,7 +655,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
       ExprStmt(expr) => {
         let _ = infer(expr, env, funcs, report, statement)
       }
-      FunctionDefinition(name, _, params, return_type, body) => {
+      FunctionDefinition(name, type_params, params, return_type, body) => {
         let scope = SemanticEnv::new()
         for stmt_def in stmts {
           match stmt_def {
@@ -608,8 +683,8 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
           )
         }
         let result_type = if return_type == TypeAnn::unknown() { inferred } else { expected }
-        funcs.register(name, param_types, result_type)
-        env.set(name, SUnknown)
+        funcs.register_with_type_params(name, param_types, result_type, type_params)
+        env.set(name, result_type)
       }
       StructDefinition(_, _) => ()
     }

@@ -227,7 +227,10 @@ test "LSP：未知方法与定义跳转" {
     @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(10), "textDocument/definition", Json::object(params)),
   )
   assert_eq(definition.messages[0].contains("file:///d.dsl"), true)
-  assert_eq(definition.messages[0].contains("range"), true)
+  assert_eq(
+    definition.messages[0].contains("\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":9}"),
+    true,
+  )
 }
 
 test "LSP：符号表静态提取" {
@@ -289,6 +292,35 @@ test "LSP：动态补全包含文档符号" {
   assert_eq(completion.messages[0].contains("\"label\":\"let\""), true)
 }
 
+test "LSP：字段访问补全只返回字段" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let source = "struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.x"
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///field.dsl"),
+    "text": Json::string(source),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  // 光标放在 "p.x" 的点号后（x 的位置）
+  let pos : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number((source.length() - 1).to_double()) }
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///field.dsl") }),
+    "position": Json::object(pos),
+  }
+  let completion = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(14), "textDocument/completion", Json::object(params)),
+  )
+  let text = completion.messages[0]
+  assert_eq(text.contains("\"label\":\"x\""), true)
+  assert_eq(text.contains("\"label\":\"y\""), true)
+  assert_eq(text.contains("\"label\":\"let\""), false)
+  assert_eq(text.contains("\"label\":\"Point\""), false)
+}
+
 test "LSP：真实定义跳转" {
   let server = @mb-dsl-compiler.LspServer::new()
   let source = "let alpha = 10; fn compute() -> Int = alpha + 1; compute()"
@@ -312,7 +344,10 @@ test "LSP：真实定义跳转" {
     @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(12), "textDocument/definition", Json::object(params)),
   )
   assert_eq(definition.messages[0].contains("file:///def.dsl"), true)
-  assert_eq(definition.messages[0].contains("range"), true)
+  assert_eq(
+    definition.messages[0].contains("\"start\":{\"line\":0,\"character\":4},\"end\":{\"line\":0,\"character\":9}"),
+    true,
+  )
   assert_eq(definition.messages[0].contains("null"), false)
 
   // 光标在数字字面量上应返回 null（非符号）
@@ -335,4 +370,121 @@ test "LSP：真实定义跳转" {
     @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(13), "textDocument/definition", Json::object(params2)),
   )
   assert_eq(unknown.messages[0].contains("null"), true)
+}
+
+test "LSP：initialize 声明高级能力" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let init = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(
+      @mb-dsl-compiler.RequestId::number(20),
+      "initialize",
+      Json::object({}),
+    ),
+  )
+  let text = init.messages[0]
+  assert_eq(text.contains("\"semanticTokensProvider\""), true)
+  assert_eq(text.contains("\"signatureHelpProvider\""), true)
+  assert_eq(text.contains("\"codeActionProvider\":true"), true)
+  assert_eq(text.contains("\"tokenTypes\":[\"keyword\",\"variable\",\"function\""), true)
+}
+
+test "LSP：semantic tokens 返回类型化 token 数据" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///tokens.dsl"),
+    "text": Json::string("let x = 42; fn add(a : Int, b : Int) -> Int = a + b"),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///tokens.dsl") }),
+  }
+  let result = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(
+      @mb-dsl-compiler.RequestId::number(21),
+      "textDocument/semanticTokens/full",
+      Json::object(params),
+    ),
+  )
+  let text = result.messages[0]
+  assert_eq(text.contains("\"result\":{\"data\":["), true)
+  assert_eq(text.contains("\"data\":[],"), false)
+}
+
+test "LSP：签名帮助返回函数参数与活跃参数" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let source = "fn add(a : Int, b : Int) -> Int = a + b; add(1, 2)"
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///sig.dsl"),
+    "text": Json::string(source),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  let pos : Map[String, Json] = {
+    "line": Json::number(0.0),
+    "character": Json::number((source.length() - 2).to_double()),
+  }
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///sig.dsl") }),
+    "position": Json::object(pos),
+  }
+  let result = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(
+      @mb-dsl-compiler.RequestId::number(22),
+      "textDocument/signatureHelp",
+      Json::object(params),
+    ),
+  )
+  let text = result.messages[0]
+  assert_eq(text.contains("add(a: Int, b: Int) -> Int"), true)
+  assert_eq(text.contains("\"label\":\"a: Int\""), true)
+  assert_eq(text.contains("\"activeParameter\":1"), true)
+}
+
+test "LSP：代码动作为未定义变量提供 quickfix" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///action.dsl"),
+    "text": Json::string("missing"),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  let start : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
+  let end : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(7.0) }
+  let range : Map[String, Json] = { "start": Json::object(start), "end": Json::object(end) }
+  let diagnostic : Map[String, Json] = {
+    "code": Json::string("E001"),
+    "message": Json::string("undefined variable: missing"),
+    "range": Json::object(range),
+    "severity": Json::number(1.0),
+  }
+  let context : Map[String, Json] = { "diagnostics": Json::array([Json::object(diagnostic)]) }
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///action.dsl") }),
+    "context": Json::object(context),
+  }
+  let result = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(
+      @mb-dsl-compiler.RequestId::number(23),
+      "textDocument/codeAction",
+      Json::object(params),
+    ),
+  )
+  let text = result.messages[0]
+  assert_eq(text.contains("Declare variable 'missing'"), true)
+  assert_eq(text.contains("let missing = 0;"), true)
+  assert_eq(text.contains("\"kind\":\"quickfix\""), true)
 }

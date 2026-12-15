@@ -37,6 +37,9 @@ Content-Length: <字节数>\r\n
 | `hoverProvider` | `true` | 悬停显示类型 |
 | `completionProvider` | `true` | 触发字符 `.` |
 | `definitionProvider` | `true` | 定义跳转 |
+| `semanticTokensProvider` | `true` | 8 类 token legend，支持 full 请求 |
+| `signatureHelpProvider` | `true` | 触发字符 `(` 与 `,` |
+| `codeActionProvider` | `true` | 基于诊断的 quickfix |
 | `textDocumentSync` | `2` | 全量同步（incremental = 0） |
 
 ### 生命周期
@@ -83,6 +86,26 @@ Content-Length: <字节数>\r\n
 
 `textDocument/definition` 从光标标识符出发，在当前文档符号表中查找同名声明，返回其精确位置（0-based 行列）。支持变量、函数、struct 与字段；未找到符号时返回 `null`。符号定位基于静态 AST 提取，不做跨文件或跨模块解析。
 
+### Semantic tokens（语义高亮）
+
+`textDocument/semanticTokens/full` 返回 LSP 标准 5 元组增量数据（`deltaLine`、`deltaStartChar`、`length`、`tokenType`、`tokenModifiers`）。legend 的 8 种类型为 `keyword`、`variable`、`function`、`type`、`number`、`string`、`operator`、`property`；修饰符集为空。标点 token 不发送，标识符根据前序/后序 token 与首字母大小写分类。
+
+### 签名帮助（signatureHelp）
+
+`textDocument/signatureHelp` 从光标向左定位最近的未闭合调用括号，返回函数名与参数列表。用户函数签名从 AST 提取（含类型注解与返回类型），内置函数由 `builtin_arity` 生成占位参数。`activeParameter` 依据当前括号内已出现的逗号数量计算。
+
+### 代码动作（codeAction）
+
+`textDocument/codeAction` 读取请求上下文中的诊断，按错误码生成 quickfix：
+
+| 诊断 | 修复 |
+|---|---|
+| `E001` 未定义变量 | 在诊断位置插入 `let <name> = 0;` |
+| `E017` 未知函数 | 在诊断位置插入 `fn <name>() = 0;` |
+| `W001` 零字面量 | 将 `0` 替换为 `1` |
+
+每个动作返回标准的 `edit.changes[uri]` TextEdit 列表，并携带关联的 diagnostics。
+
 ## 架构
 
 LSP 采用与 REPL 一致的纯逻辑 + IO 分离：
@@ -90,7 +113,7 @@ LSP 采用与 REPL 一致的纯逻辑 + IO 分离：
 | 模块 | 职责 |
 |---|---|
 | `jsonrpc.mbt` | JSON-RPC 2.0：请求解析、响应/通知构造、标准错误码、帧解析、UTF-8 字节长度 |
-| `lsp.mbt` | 服务器状态机：生命周期、文档管理、诊断生成、hover、补全、定义跳转 |
+| `lsp.mbt` | 服务器状态机：生命周期、文档管理、诊断、hover、补全、定义跳转、semantic tokens、签名帮助、代码动作 |
 | `lsp_symbols.mbt` | 静态符号表：从 AST 提取变量/函数/struct/字段的声明位置与详情 |
 | `cmd/lsp/main.mbt` | stdio 入口：逐帧读取（`read_until` + `read_exactly`）、即时分发与响应 |
 

@@ -201,7 +201,172 @@ pub fn build_module_graph(sources : Array[SourceFile]) -> ModuleGraph {
     i += 1
   }
 
-  ModuleGraph::new(order, diagnostics)
+  let graph = ModuleGraph::new(order, diagnostics)
+  let visibility = check_module_visibility(graph)
+  graph.diagnostics.merge(visibility)
+  graph
+}
+
+fn owners_of(owners : Map[String, Array[String]], name : String) -> Array[String] {
+  match owners.get(name) {
+    Some(list) => list
+    None => []
+  }
+}
+
+fn add_owner(owners : Map[String, Array[String]], name : String, module_name : String) -> Unit {
+  match owners.get(name) {
+    Some(list) => {
+      if !contains_string(list, module_name) {
+        list.push(module_name)
+      }
+    }
+    None => {
+      owners[name] = [module_name]
+    }
+  }
+}
+
+/// 判断名字在给定模块中是否可见：本模块定义、内置函数，或通过 import 访问 pub 声明。
+fn is_name_visible(
+  name : String,
+  unit : ModuleUnit,
+  definitions : Map[String, Array[String]],
+  exports : Map[String, Array[String]],
+) -> Bool {
+  let owners = owners_of(definitions, name)
+  if owners.length() == 0 || contains_string(owners, unit.name) {
+    return true
+  }
+  let mut allowed = false
+  for owner in owners {
+    if contains_string(unit.program.imports, owner) &&
+       contains_string(owners_of(exports, name), owner) {
+      allowed = true
+    }
+  }
+  allowed
+}
+
+fn check_ref_visibility(
+  name : String,
+  unit : ModuleUnit,
+  locals : Array[String],
+  definitions : Map[String, Array[String]],
+  exports : Map[String, Array[String]],
+  diagnostics : DiagnosticBag,
+) -> Unit {
+  if name.length() == 0 || contains_string(locals, name) || builtin_arity(name) >= 0 {
+    return
+  }
+  if !is_name_visible(name, unit, definitions, exports) {
+    diagnostics.error_at(
+      "E039",
+      "name '" + name + "' is not visible in module '" + unit.name +
+      "': import the defining module and mark the declaration pub",
+      0,
+      unit.file,
+    )
+  }
+}
+
+fn check_expr_visibility(
+  expr : Expr,
+  unit : ModuleUnit,
+  locals : Array[String],
+  definitions : Map[String, Array[String]],
+  exports : Map[String, Array[String]],
+  diagnostics : DiagnosticBag,
+) -> Unit {
+  match expr {
+    Num(_) => ()
+    BoolLit(_) => ()
+    StringLit(_) => ()
+    ArrayLit(items) => {
+      for item in items {
+        check_expr_visibility(item, unit, locals, definitions, exports, diagnostics)
+      }
+    }
+    Var(name) => check_ref_visibility(name, unit, locals, definitions, exports, diagnostics)
+    Binary(_, left, right) => {
+      check_expr_visibility(left, unit, locals, definitions, exports, diagnostics)
+      check_expr_visibility(right, unit, locals, definitions, exports, diagnostics)
+    }
+    Compare(_, left, right) => {
+      check_expr_visibility(left, unit, locals, definitions, exports, diagnostics)
+      check_expr_visibility(right, unit, locals, definitions, exports, diagnostics)
+    }
+    If(cond, then_e, else_e) => {
+      check_expr_visibility(cond, unit, locals, definitions, exports, diagnostics)
+      check_expr_visibility(then_e, unit, locals, definitions, exports, diagnostics)
+      check_expr_visibility(else_e, unit, locals, definitions, exports, diagnostics)
+    }
+    Call(name, args) => {
+      check_ref_visibility(name, unit, locals, definitions, exports, diagnostics)
+      for arg in args {
+        check_expr_visibility(arg, unit, locals, definitions, exports, diagnostics)
+      }
+    }
+    StructLit(name, fields) => {
+      check_ref_visibility(name, unit, locals, definitions, exports, diagnostics)
+      for field in fields {
+        check_expr_visibility(field.1, unit, locals, definitions, exports, diagnostics)
+      }
+    }
+    FieldAccess(obj, _) => {
+      check_expr_visibility(obj, unit, locals, definitions, exports, diagnostics)
+    }
+  }
+}
+
+fn check_stmt_visibility(
+  stmt : Stmt,
+  unit : ModuleUnit,
+  definitions : Map[String, Array[String]],
+  exports : Map[String, Array[String]],
+  diagnostics : DiagnosticBag,
+) -> Unit {
+  let locals : Array[String] = []
+  match stmt {
+    Let(_, _, expr) => {
+      check_expr_visibility(expr, unit, locals, definitions, exports, diagnostics)
+    }
+    ExprStmt(expr) => {
+      check_expr_visibility(expr, unit, locals, definitions, exports, diagnostics)
+    }
+    FunctionDefinition(_, _, params, _, body) => {
+      for param in params {
+        locals.push(param.name)
+      }
+      check_expr_visibility(body, unit, locals, definitions, exports, diagnostics)
+    }
+    StructDefinition(_, _) => ()
+  }
+}
+
+/// 跨模块可见性检查：引用其它模块的声明时必须 import 该模块且声明为 pub。
+/// 返回独立诊断包，由调用方决定是否合并到模块图。
+pub fn check_module_visibility(graph : ModuleGraph) -> DiagnosticBag {
+  let diagnostics = DiagnosticBag::new()
+  let definitions : Map[String, Array[String]] = Map([])
+  let exports : Map[String, Array[String]] = Map([])
+  for unit in graph.units {
+    for stmt in unit.program.stmts {
+      let name = declared_name(stmt)
+      if name.length() > 0 {
+        add_owner(definitions, name, unit.name)
+      }
+    }
+    for name in unit.program.exports {
+      add_owner(exports, name, unit.name)
+    }
+  }
+  for unit in graph.units {
+    for stmt in unit.program.stmts {
+      check_stmt_visibility(stmt, unit, definitions, exports, diagnostics)
+    }
+  }
+  diagnostics
 }
 
 /// 合并结果：单个 Program 与来源模块图。

@@ -1,3 +1,7 @@
 _build/
 *.mbti
 pkg.generated.mbti
+checksums/
+.lsp-*.bin
+.lsp-*.txt
+coverage/

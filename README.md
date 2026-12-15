@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.8.1`
+Current version: `0.9.0`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -24,7 +24,7 @@ moon run cmd/main -- repl
 moon build && ./_build/native/debug/build/cmd/lsp/lsp   # 启动语言服务器（stdio，编辑器用二进制）
 ```
 
-`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`repl`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。`repl` 启动交互式会话，变量与函数定义跨行持久。`cmd/lsp` 是语言服务器（逐帧流式响应、动态符号补全、真实定义跳转），编辑器须用编译后的二进制，详见 `docs/lsp.md`。
+`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`repl`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。`repl` 启动交互式会话，变量与函数定义跨行持久。`cmd/lsp` 是语言服务器（逐帧流式响应、动态符号补全、真实定义跳转、semantic tokens、签名帮助与代码动作），编辑器须用编译后的二进制，详见 `docs/lsp.md`。
 
 ## 为什么需要它
 
@@ -38,7 +38,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `tokenizer` | 词法分析：源码字符串 → Token 序列 |
 | `ast` | 抽象语法树：`Expr` / `Stmt` / `TypeAnn` / `Param` / `Program`，覆盖 `Array[T]`、返回注解与模块信息 |
 | `parser` | 递归下降解析：支持 `Array[T]`、返回注解、`module` / `import` / `pub` 与错误恢复；旧 API 保持兼容 |
-| `module` | 模块系统：源文件解析、模块图、依赖检查、环检测、拓扑排序与多文件合并 |
+| `module` | 模块系统：源文件解析、模块图、依赖检查、环检测、拓扑排序、跨模块可见性强制与多文件合并 |
 | `checker` | 兼容旧 API 的基础检查：零字面量与除法提示 |
 | `semantic` | 语义类型检查：Int/Bool/String/Array[T] 规则、严格注解兼容、数组元素一致性与函数签名 |
 | `source_map` | 语句索引到源码位置的映射 |
@@ -58,7 +58,7 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `cli` | 命令解析、输出格式、CLI 执行状态与结果渲染 |
 | `repl` | 交互式会话：持久变量/函数状态、逐行求值、命令解析与结果渲染 |
 | `jsonrpc` | JSON-RPC 2.0：请求解析、响应构造、标准错误码、帧解析与 UTF-8 字节长度 |
-| `lsp` | 语言服务器：生命周期、文档管理、诊断发布、hover、动态补全与真实定义跳转 |
+| `lsp` | 语言服务器：生命周期、文档管理、诊断发布、hover、动态补全、真实定义跳转、semantic tokens、签名帮助与代码动作 |
 | `lsp_symbols` | 静态符号表：AST 提取变量/函数/struct/字段声明位置与详情 |
 
 ## 文档
@@ -141,8 +141,12 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 115 tests passed
+moon test                        # 123 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
+bash scripts/verify-lsp.sh       # streaming LSP protocol smoke test
+bash scripts/coverage.sh         # coverage summary + HTML report
+moon bench --no-parallelize      # 5 native benchmarks
+python scripts/mutation_test.py  # mutation score (currently 90%)
 ```
 
 ## 技术深度

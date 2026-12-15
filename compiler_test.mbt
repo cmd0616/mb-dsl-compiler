@@ -570,6 +570,22 @@ test "第八阶段：模块图依赖与拓扑排序" {
   }
 }
 
+test "第八阶段：从带路径文件推导模块名" {
+  let graph = @mb-dsl-compiler.build_module_graph([
+    @mb-dsl-compiler.SourceFile::new("src/nested/util.dsl", "let x = 1"),
+    @mb-dsl-compiler.SourceFile::new("lib\\win\\helper.dsl", "let y = 2"),
+  ])
+  assert_eq(graph.len(), 2)
+  match graph.find("util") {
+    Some(unit) => assert_eq(unit.file, "src/nested/util.dsl")
+    None => assert_eq(false, true)
+  }
+  match graph.find("helper") {
+    Some(unit) => assert_eq(unit.file, "lib\\win\\helper.dsl")
+    None => assert_eq(false, true)
+  }
+}
+
 test "第八阶段：模块图错误诊断" {
   let duplicate = @mb-dsl-compiler.build_module_graph([
     @mb-dsl-compiler.SourceFile::new("a.dsl", "module same; let x = 1"),
@@ -623,6 +639,47 @@ test "第八阶段：多文件合并编译" {
   assert_eq(missing.result.diagnostics.format_all().contains("E033"), true)
 }
 
+test "第八阶段：模块可见性强制" {
+  let hidden = @mb-dsl-compiler.build_project(
+    [
+      @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; fn base() = 40"),
+      @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; import util; base() + 2"),
+    ],
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(hidden.result.diagnostics.format_all().contains("E039"), true)
+  assert_eq(hidden.result.success(), false)
+
+  let no_import = @mb-dsl-compiler.build_project(
+    [
+      @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; pub fn base() = 40"),
+      @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; base() + 2"),
+    ],
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(no_import.result.diagnostics.format_all().contains("E039"), true)
+
+  let allowed = @mb-dsl-compiler.build_project(
+    [
+      @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; pub fn base() = 40"),
+      @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; import util; base() + 2"),
+    ],
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(allowed.result.diagnostics.format_all().contains("E039"), false)
+  assert_eq(allowed.result.success(), true)
+  assert_eq(allowed.result.value.as_int(), 42)
+
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E039"), true)
+  assert_eq(
+    @mb-dsl-compiler.DiagnosticCode::from_text("E039").description().contains("import"),
+    true,
+  )
+}
+
 test "第八阶段：CLI build 解析与模块错误码" {
   match @mb-dsl-compiler.parse_cli(["build", "./src", "app", "--json"]) {
     Some(request) => {
@@ -642,6 +699,18 @@ test "第八阶段：CLI build 解析与模块错误码" {
     @mb-dsl-compiler.DiagnosticCode::from_text("E030").description().contains("duplicate"),
     true,
   )
+}
+
+test "错误码目录：所有诊断码可往返解析" {
+  let codes = @mb-dsl-compiler.DiagnosticCode::all()
+  assert_eq(codes.length(), 41)
+  for code in codes {
+    let text = code.text()
+    assert_eq(text.length() > 0, true)
+    assert_eq(@mb-dsl-compiler.DiagnosticCode::from_text(text) == code, true)
+    assert_eq(code.description().length() > 0, true)
+    assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains(text), true)
+  }
 }
 
 test "第九阶段：REPL 会话变量与函数持久化" {

@@ -1,8 +1,28 @@
 # 基准说明
 
-本项目当前提供的是 **CLI 级粗粒度基线**，用于观察进程启动、CLI 解析和编译管线的整体耗时。它不是微基准，也不用于比较单个算法实现。
+本项目提供两层性能观测：**库内原生微基准**（`bench.mbt`）与 **CLI 级粗粒度基线**（进程启动到输出的端到端耗时）。前者用于跟踪算法级回归，后者用于观察用户感知延迟。
 
-## 方法
+## 原生微基准
+
+`bench.mbt` 使用 MoonBit 的 `@bench.T` 测试块，在 release 模式下由框架自动确定迭代次数并统计均值、标准差与区间：
+
+```bash
+moon bench --no-parallelize
+```
+
+当前包含 5 个用例：
+
+| 用例 | 观测对象 | 本地参考（native/release） |
+|---|---|---|
+| `bench: tokenize + parse small program` | 词法与递归下降解析 | 约 3.88 µs |
+| `bench: full compile small program` | 解析 → 检查 → 求值 → 代码生成 | 约 14.16 µs |
+| `bench: lint generic function` | 泛型函数语义检查 | 约 14.22 µs |
+| `bench: semantic tokens generation` | 全量语义 token 编码 | 约 17.18 µs |
+| `bench: json rpc round trip` | JSON-RPC 请求解析与响应构造 | 约 2.24 µs |
+
+数据来自本地 Windows / native release 环境，仅作趋势基线；CI 在不同 runner 上运行，数值会有波动，因此不设置硬性性能门禁。
+
+## CLI 粗粒度基线
 
 在 Windows / PowerShell 环境中，对同一表达式连续运行 20 次 `moon run cmd/main -- eval ... --json`：
 
@@ -15,31 +35,20 @@ $sw.Stop()
 $sw.Elapsed.TotalMilliseconds
 ```
 
-## 基线结果
-
 | 场景 | 20 次耗时 | 单次平均 | 说明 |
 |---|---:|---:|---|
 | `1 + 2 * 3` | 约 2232 ms | 约 112 ms | 简单算术表达式 |
 | `sum_array([1, 2, 3])` | 约 2140 ms | 约 107 ms | 数组字面量与内置函数 |
 
-结果包含：
-
-- 进程启动；
-- MoonBit 运行时初始化；
-- CLI 参数解析；
-- 完整编译管线；
-- JSON 输出。
-
-因此它反映的是用户感知延迟，而不是纯编译算法性能。
+该结果包含进程启动、运行时初始化、CLI 参数解析、完整编译管线与 JSON 输出，反映的是用户感知延迟而非纯算法性能。
 
 ## 解读
 
-- 两个场景耗时接近，说明数组与内置函数没有引入数量级差异。
-- 主要成本来自进程启动与 CLI 层。
-- 若需要算法级性能结论，应在库内循环中直接调用 `compile()` 并增加独立 benchmark package。
+- 原生基准把编译核心路径稳定在微秒级，适合作为回归基线与优化验证手段。
+- CLI 基线的主要成本来自进程启动与 `moon run` 包装层。
+- 微基准使用 `b.keep(...)` 防止结果被优化掉。
 
 ## 后续工作
 
-- 增加 `bench` package，直接在进程内循环调用 `compile()`；
-- 分别报告词法、解析、语义、优化、求值和生成阶段耗时；
-- 在 CI 中只记录趋势，不设置硬性性能门禁，避免环境噪声导致误报。
+- 增加编译各阶段（词法 / 解析 / 语义 / 优化 / 求值 / 生成）的分项 microbenchmark。
+- 在 CI 中归档基准输出以观察长期趋势，仍不设硬性门禁。

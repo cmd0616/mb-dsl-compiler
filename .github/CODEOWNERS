@@ -1,0 +1,11 @@
+# Default owner for all files.
+* @cmd0616
+
+# Compiler core
+/ast.mbt /token.mbt /tokenizer.mbt /parser.mbt /semantic.mbt /checker.mbt /eval.mbt /eval_value.mbt /value.mbt /compiler.mbt /function.mbt /module.mbt /optimizer.mbt /codegen.mbt /formatter.mbt /visitor.mbt /error_catalog.mbt /diagnostic.mbt /diagnostic_render.mbt /source_map.mbt /repl.mbt @cmd0616
+
+# Language server
+/jsonrpc.mbt /lsp.mbt /lsp_symbols.mbt /lsp_test.mbt /cmd/lsp/ /docs/lsp.md /scripts/verify-lsp.sh @cmd0616
+
+# CI and release
+/.github/ /scripts/ /moon.mod /moon.pkg @cmd0616

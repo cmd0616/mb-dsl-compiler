@@ -16,7 +16,6 @@ pub fn LspDocument::new(uri : String, text : String, version : Int) -> LspDocume
 /// LSP 服务器状态。
 pub struct LspServer {
   documents : Map[String, LspDocument]
-  session : ReplSession
   mut initialized : Bool
   mut shutdown : Bool
 }
@@ -25,7 +24,6 @@ pub struct LspServer {
 pub fn LspServer::new() -> LspServer {
   {
     documents: Map([]),
-    session: ReplSession::new(),
     initialized: false,
     shutdown: false,
   }
@@ -148,15 +146,34 @@ fn initialize_result() -> Json {
   let completion_provider : Map[String, Json] = {
     "triggerCharacters": Json::array([Json::string(".")]),
   }
+  let token_types : Array[Json] = [
+    Json::string("keyword"), Json::string("variable"), Json::string("function"),
+    Json::string("type"), Json::string("number"), Json::string("string"),
+    Json::string("operator"), Json::string("property"),
+  ]
+  let legend : Map[String, Json] = {
+    "tokenTypes": Json::array(token_types),
+    "tokenModifiers": Json::array([]),
+  }
+  let semantic_provider : Map[String, Json] = {
+    "legend": Json::object(legend),
+    "full": Json::boolean(true),
+  }
+  let signature_provider : Map[String, Json] = {
+    "triggerCharacters": Json::array([Json::string("("), Json::string(",")]),
+  }
   let capabilities : Map[String, Json] = {
     "hoverProvider": Json::boolean(true),
     "completionProvider": Json::object(completion_provider),
     "definitionProvider": Json::boolean(true),
+    "semanticTokensProvider": Json::object(semantic_provider),
+    "signatureHelpProvider": Json::object(signature_provider),
+    "codeActionProvider": Json::boolean(true),
     "textDocumentSync": Json::number(2.0),
   }
   let server_info : Map[String, Json] = {
     "name": Json::string("mb-dsl-compiler"),
-    "version": Json::string("0.8.1"),
+    "version": Json::string("0.9.0"),
   }
   let fields : Map[String, Json] = {
     "capabilities": Json::object(capabilities),
@@ -416,7 +433,24 @@ fn symbol_completion_json(symbol : Symbol) -> Json {
   Json::object(fields)
 }
 
-/// 处理补全请求：静态候选 + 当前文档符号动态补全。
+/// 若光标处为字段访问（x.），返回接收者的 struct 名字；否则返回 ""。
+fn field_receiver(source : String, offset : Int) -> String {
+  if offset <= 0 || source[offset - 1] != '.' {
+    return ""
+  }
+  let mut end = offset - 1
+  while end > 0 {
+    let c = source[end - 1]
+    if c == ' ' || c == '\n' || c == '\t' || c == ';' || c == '(' || c == ')' ||
+       c == ',' || c == '.' || c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == '=' {
+      break
+    }
+    end -= 1
+  }
+  source[end:offset - 1].to_owned()
+}
+
+/// 处理补全请求：字段访问时仅补字段，否则静态候选 + 文档符号。
 fn handle_completion(server : LspServer, params : Json) -> Json {
   let empty : Array[Json] = []
   let doc = match document_from_params(server, params) {
@@ -437,8 +471,23 @@ fn handle_completion(server : LspServer, params : Json) -> Json {
     start -= 1
   }
   let prefix = doc.text[start:offset].to_owned()
+  let symbols = extract_symbols(doc.text)
+  let receiver = field_receiver(doc.text, offset)
+  if receiver.length() > 0 {
+    let session = ReplSession::new()
+    let _ = session.eval(doc.text)
+    let receiver_type = session.type_of_source(receiver)
+    let fields = fields_of_struct(symbols, receiver_type)
+    if fields.length() > 0 {
+      let field_items : Array[Json] = []
+      for field in filter_symbols(fields, prefix) {
+        field_items.push(symbol_completion_json(field))
+      }
+      return Json::array(field_items)
+    }
+  }
   let items = completion_items(prefix)
-  for symbol in filter_symbols(extract_symbols(doc.text), prefix) {
+  for symbol in filter_symbols(symbols, prefix) {
     items.push(symbol_completion_json(symbol))
   }
   Json::array(items)
@@ -503,11 +552,270 @@ fn handle_definition(server : LspServer, params : Json) -> Json? {
   Some(Json::object(result))
 }
 
+/// 词法 token 对应的 semantic token 类型索引；-1 表示不发送。
+fn semantic_token_type(kind : TokenKind, prev : TokenKind, next : TokenKind, text : String) -> Int {
+  match kind {
+    Number => 4
+    Str => 5
+    KwLet | KwIf | KwThen | KwElse | KwFn | KwModule | KwImport | KwPub | KwStruct | KwTrue | KwFalse => 0
+    Plus | Minus | Star | Slash | Assign | Greater | Less | Arrow => 6
+    Ident => {
+      if prev == Dot {
+        7
+      } else if next == LParen {
+        2
+      } else if text.length() > 0 && text[0] >= 'A' && text[0] <= 'Z' {
+        3
+      } else {
+        1
+      }
+    }
+    _ => -1
+  }
+}
+
+/// 生成 textDocument/semanticTokens/full 结果。
+pub fn semantic_tokens_full(source : String) -> Json {
+  let tokens = tokenize(source)
+  let data : Array[Json] = []
+  let mut prev_line = 0
+  let mut prev_start = 0
+  let mut i = 0
+  while i < tokens.length() {
+    let token = tokens[i]
+    let prev_kind = if i > 0 { tokens[i - 1].kind } else { Eof }
+    let next_kind = if i + 1 < tokens.length() { tokens[i + 1].kind } else { Eof }
+    let type_index = semantic_token_type(token.kind, prev_kind, next_kind, token.text)
+    if type_index >= 0 {
+      let loc = location_at(source, token.position)
+      let line = if loc.line > 0 { loc.line - 1 } else { 0 }
+      let col = if loc.column > 0 { loc.column - 1 } else { 0 }
+      let delta_line = line - prev_line
+      let delta_start = if delta_line == 0 { col - prev_start } else { col }
+      data.push(Json::number(delta_line.to_double()))
+      data.push(Json::number(delta_start.to_double()))
+      data.push(Json::number(token.text.length().to_double()))
+      data.push(Json::number(type_index.to_double()))
+      data.push(Json::number(0.0))
+      prev_line = line
+      prev_start = col
+    }
+    i += 1
+  }
+  let fields : Map[String, Json] = { "data": Json::array(data) }
+  Json::object(fields)
+}
+
+fn is_ident_char(c : UInt16) -> Bool {
+  (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+  (c >= '0' && c <= '9') || c == '_'
+}
+
+/// 从光标向左定位最近的未闭合调用括号，返回函数名与当前参数序号。
+fn call_context(source : String, offset : Int) -> (String, Int)? {
+  let mut i = offset - 1
+  let mut depth = 0
+  let mut commas = 0
+  while i >= 0 {
+    let c = source[i]
+    if c == ')' {
+      depth += 1
+    } else if c == '(' {
+      if depth == 0 {
+        let mut start = i
+        while start > 0 && is_ident_char(source[start - 1]) {
+          start -= 1
+        }
+        let name = source[start:i].to_owned()
+        if name.length() > 0 {
+          return Some((name, commas))
+        }
+        return None
+      }
+      depth -= 1
+    } else if c == ',' && depth == 0 {
+      commas += 1
+    }
+    i -= 1
+  }
+  None
+}
+
+fn signature_from_stmts(stmts : Array[Stmt], name : String) -> (String, Array[Json])? {
+  for stmt in stmts {
+    match stmt {
+      FunctionDefinition(fn_name, _, params, ret, _) => {
+        if fn_name == name {
+          let labels : Array[Json] = []
+          let mut label = name + "("
+          let mut i = 0
+          for param in params {
+            if i > 0 {
+              label = label + ", "
+            }
+            let part = param.name + ": " + param.ty.name()
+            label = label + part
+            let p : Map[String, Json] = { "label": Json::string(part) }
+            labels.push(Json::object(p))
+            i += 1
+          }
+          label = label + ")"
+          if !ret.is_unknown() {
+            label = label + " -> " + ret.name()
+          }
+          return Some((label, labels))
+        }
+      }
+      _ => ()
+    }
+  }
+  None
+}
+
+fn signature_from_builtin(name : String) -> (String, Array[Json])? {
+  let arity = builtin_arity(name)
+  if arity < 0 {
+    return None
+  }
+  let labels : Array[Json] = []
+  let mut label = name + "("
+  let mut i = 0
+  while i < arity {
+    if i > 0 {
+      label = label + ", "
+    }
+    let part = "arg" + i.to_string()
+    label = label + part
+    let p : Map[String, Json] = { "label": Json::string(part) }
+    labels.push(Json::object(p))
+    i += 1
+  }
+  Some((label + ")", labels))
+}
+
+/// 生成 textDocument/signatureHelp 结果。
+pub fn signature_help(source : String, line : Int, character : Int) -> Json? {
+  let offset = position_to_offset(source, line, character)
+  match call_context(source, offset) {
+    None => None
+    Some(context) => {
+      let parsed = parse_tokens_with_diagnostics(tokenize(source))
+      let signature = match signature_from_stmts(parsed.stmts, context.0) {
+        Some(value) => Some(value)
+        None => signature_from_builtin(context.0)
+      }
+      match signature {
+        None => None
+        Some((label, params)) => {
+          if params.length() == 0 {
+            return None
+          }
+          let active = if context.1 < params.length() { context.1 } else { params.length() - 1 }
+          let sig : Map[String, Json] = {
+            "label": Json::string(label),
+            "parameters": Json::array(params),
+            "activeParameter": Json::number(active.to_double()),
+          }
+          let result : Map[String, Json] = {
+            "signatures": Json::array([Json::object(sig)]),
+            "activeSignature": Json::number(0.0),
+            "activeParameter": Json::number(active.to_double()),
+          }
+          Some(Json::object(result))
+        }
+      }
+    }
+  }
+}
+
+fn single_edit_action(title : String, uri : String, range : Map[String, Json], new_text : String, diagnostic : Json) -> Json {
+  let item : Map[String, Json] = {
+    "range": Json::object(range),
+    "newText": Json::string(new_text),
+  }
+  let changes : Map[String, Json] = Map([])
+  changes[uri] = Json::array([Json::object(item)])
+  let edit : Map[String, Json] = { "changes": Json::object(changes) }
+  let fields : Map[String, Json] = {
+    "title": Json::string(title),
+    "kind": Json::string("quickfix"),
+    "diagnostics": Json::array([diagnostic]),
+    "edit": Json::object(edit),
+  }
+  Json::object(fields)
+}
+
+fn name_from_message(message : String, prefix : String) -> String {
+  if message.length() > prefix.length() && message[0:prefix.length()] == prefix {
+    message[prefix.length():].to_owned()
+  } else {
+    ""
+  }
+}
+
+fn action_for_diagnostic(uri : String, item : Json) -> Json? {
+  let d = match json_object(item) {
+    Some(value) => value
+    None => return None
+  }
+  let code = match json_string(d, "code") {
+    Some(value) => value
+    None => return None
+  }
+  let message = match json_string(d, "message") {
+    Some(value) => value
+    None => return None
+  }
+  let range = match object_field(d, "range") {
+    Some(value) => value
+    None => return None
+  }
+  if code == "E001" {
+    let name = name_from_message(message, "undefined variable: ")
+    if name.length() > 0 {
+      return Some(single_edit_action("Declare variable '" + name + "'", uri, range, "let " + name + " = 0; ", item))
+    }
+  } else if code == "E017" {
+    let name = name_from_message(message, "unknown function: ")
+    if name.length() > 0 {
+      return Some(single_edit_action("Define function '" + name + "'", uri, range, "fn " + name + "() = 0; ", item))
+    }
+  } else if code == "W001" {
+    return Some(single_edit_action("Replace zero literal with 1", uri, range, "1", item))
+  }
+  None
+}
+
+/// 生成 textDocument/codeAction 结果。
+pub fn code_actions(uri : String, params : Json) -> Json {
+  let actions : Array[Json] = []
+  let obj = match json_object(params) {
+    Some(value) => value
+    None => return Json::array(actions)
+  }
+  let context = match object_field(obj, "context") {
+    Some(value) => value
+    None => return Json::array(actions)
+  }
+  let diagnostics = match context.get("diagnostics") {
+    Some(Array(items)) => items
+    _ => return Json::array(actions)
+  }
+  for item in diagnostics {
+    match action_for_diagnostic(uri, item) {
+      Some(action) => actions.push(action)
+      None => ()
+    }
+  }
+  Json::array(actions)
+}
+
 /// 处理单个 LSP 请求，返回响应/通知消息列表与退出标记。
 pub fn handle_request(server : LspServer, request : RpcRequest) -> LspOutcome {
   if request.is_notification {
     return handle_notification(server, request)
   }
+  let empty_actions : Array[Json] = []
 
   let response = match request.method_name {
     "initialize" => {
@@ -529,6 +837,29 @@ pub fn handle_request(server : LspServer, request : RpcRequest) -> LspOutcome {
       match handle_definition(server, request.params) {
         Some(result) => success_response(request.id, result)
         None => success_response(request.id, Json::null())
+      }
+    }
+    "textDocument/semanticTokens/full" => {
+      match document_from_params(server, request.params) {
+        Some(doc) => success_response(request.id, semantic_tokens_full(doc.text))
+        None => error_response(request.id, RpcError::invalid_params("document not found"))
+      }
+    }
+    "textDocument/signatureHelp" => {
+      match (document_from_params(server, request.params), position_from_params(request.params)) {
+        (Some(doc), Some(position)) => {
+          match signature_help(doc.text, position.0, position.1) {
+            Some(result) => success_response(request.id, result)
+            None => success_response(request.id, Json::null())
+          }
+        }
+        _ => error_response(request.id, RpcError::invalid_params("document and position required"))
+      }
+    }
+    "textDocument/codeAction" => {
+      match document_from_params(server, request.params) {
+        Some(doc) => success_response(request.id, code_actions(doc.uri, request.params))
+        None => success_response(request.id, Json::array(empty_actions))
       }
     }
     _ => error_response(request.id, RpcError::method_not_found("method not found"))

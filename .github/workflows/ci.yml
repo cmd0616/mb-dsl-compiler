@@ -8,7 +8,12 @@ on:
 
 jobs:
   check-build-test:
-    runs-on: ubuntu-latest
+    name: check-build-test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -31,7 +36,90 @@ jobs:
         run: moon test
 
       - name: Verify generated code compiles
+        shell: bash
         run: bash scripts/verify-codegen.sh
 
       - name: Verify LSP protocol smoke test
+        shell: bash
         run: bash scripts/verify-lsp.sh
+
+  quality-metrics:
+    name: coverage and benchmarks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1.22
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Coverage report
+        run: bash scripts/coverage.sh
+
+      - name: Upload coverage report
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-report
+          path: coverage/
+
+      - name: Run benchmarks
+        run: moon bench --no-parallelize
+
+  mutation-testing:
+    name: mutation testing
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup MoonBit
+        uses: hustcer/setup-moonbit@v1.22
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Run mutation testing
+        run: python scripts/mutation_test.py
+
+      - name: Check mutation score threshold
+        run: |
+          score=$(grep 'Mutation score' coverage/mutation.txt | grep -oE '[0-9]+' | head -1)
+          echo "Mutation score: ${score}%"
+          if [ "${score:-0}" -lt 80 ]; then
+            echo "Mutation score below 80% threshold"
+            exit 1
+          fi
+
+      - name: Upload mutation report
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: coverage/mutation.txt
+
+  dco:
+    name: DCO sign-off check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify Signed-off-by on all PR commits
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          head="${{ github.event.pull_request.head.sha }}"
+          missing=0
+          for sha in $(git rev-list "$base..$head"); do
+            if ! git log -1 --format=%B "$sha" | grep -qi '^Signed-off-by: .* <.*@.*>'; then
+              echo "Missing Signed-off-by in commit $sha"
+              missing=1
+            fi
+          done
+          exit $missing

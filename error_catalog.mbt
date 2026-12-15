@@ -42,6 +42,7 @@ pub enum DiagnosticCode {
   UnknownField
   InvalidFieldAccess
   GenericSyntax
+  InvisibleName
   Internal
 }
 
@@ -240,9 +241,30 @@ pub fn DiagnosticCode::generic_syntax() -> DiagnosticCode {
   GenericSyntax
 }
 
+/// 跨模块引用不可见。
+pub fn DiagnosticCode::invisible_name() -> DiagnosticCode {
+  InvisibleName
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
+}
+
+/// 所有已注册诊断码，便于目录校验与穷举测试。
+pub fn DiagnosticCode::all() -> Array[DiagnosticCode] {
+  [
+    EmptySource, UndefinedVariable, UnknownCharacter, UnmatchedParenthesis,
+    ZeroLiteral, DivisionOperation, ExpectedExpression, ExpectedSemicolon,
+    UnexpectedToken, ExpectedIdentifier, ExpectedAssign, ExpectedThen, ExpectedElse,
+    TypeMismatchLhs, TypeMismatchRhs, DivisionByZero, InvalidCondition,
+    BranchTypeMismatch, UnknownOperator, UnknownFunction, CallArityMismatch,
+    CallDepthExceeded, UnknownTypeAnnotation, AnnotationMismatch, ArrayElementMismatch,
+    UnmatchedBracket, ReturnAnnotationMismatch, InvalidPub, ExpectedModuleName,
+    ExpectedImportName, DuplicateModule, UnknownImport, CircularImport, EntryNotFound,
+    StructSyntax, UnknownStruct, UnknownField, InvalidFieldAccess, GenericSyntax,
+    InvisibleName, Internal,
+  ]
 }
 
 /// 诊断码文本。
@@ -287,6 +309,7 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     UnknownField => "E036"
     InvalidFieldAccess => "E037"
     GenericSyntax => "E038"
+    InvisibleName => "E039"
     Internal => "E999"
   }
 }
@@ -343,6 +366,7 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     UnknownField => "field does not exist on the struct type"
     InvalidFieldAccess => "field access requires a struct value"
     GenericSyntax => "invalid generic type parameter syntax"
+    InvisibleName => "cross-module reference requires importing the module and a pub declaration"
     Internal => "unclassified diagnostic"
   }
 }
@@ -389,6 +413,7 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E036" => UnknownField
     "E037" => InvalidFieldAccess
     "E038" => GenericSyntax
+    "E039" => InvisibleName
     _ => Internal
   }
 }
@@ -433,6 +458,7 @@ pub fn render_diagnostic_catalog() -> String {
   "E036  UNKNOWN_FIELD        field does not exist on the struct type\n" +
   "E037  INVALID_FIELD_ACCESS field access requires a struct value\n" +
   "E038  GENERIC_SYNTAX       invalid generic type parameter syntax\n" +
+  "E039  INVISIBLE_NAME       cross-module reference requires import and pub\n" +
   "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
   "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
   "E103  DIVISION_BY_ZERO     division by zero\n" +
