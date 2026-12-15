@@ -156,7 +156,7 @@ fn initialize_result() -> Json {
   }
   let server_info : Map[String, Json] = {
     "name": Json::string("mb-dsl-compiler"),
-    "version": Json::string("0.8.0"),
+    "version": Json::string("0.8.1"),
   }
   let fields : Map[String, Json] = {
     "capabilities": Json::object(capabilities),
@@ -406,7 +406,17 @@ fn handle_hover(server : LspServer, params : Json) -> Json? {
   Some(Json::object(result))
 }
 
-/// 处理补全请求。
+/// 把符号转为 LSP CompletionItem JSON。
+fn symbol_completion_json(symbol : Symbol) -> Json {
+  let fields : Map[String, Json] = {
+    "label": Json::string(symbol.name),
+    "kind": Json::number(symbol.kind.completion_kind().to_double()),
+    "detail": Json::string(symbol.detail),
+  }
+  Json::object(fields)
+}
+
+/// 处理补全请求：静态候选 + 当前文档符号动态补全。
 fn handle_completion(server : LspServer, params : Json) -> Json {
   let empty : Array[Json] = []
   let doc = match document_from_params(server, params) {
@@ -421,23 +431,70 @@ fn handle_completion(server : LspServer, params : Json) -> Json {
   let mut start = offset
   while start > 0 {
     let c = doc.text[start - 1]
-    if c == ' ' || c == '\n' || c == ';' || c == '(' || c == ',' {
+    if c == ' ' || c == '\n' || c == '\t' || c == ';' || c == '(' || c == ',' || c == '.' {
       break
     }
     start -= 1
   }
   let prefix = doc.text[start:offset].to_owned()
-  Json::array(completion_items(prefix))
+  let items = completion_items(prefix)
+  for symbol in filter_symbols(extract_symbols(doc.text), prefix) {
+    items.push(symbol_completion_json(symbol))
+  }
+  Json::array(items)
 }
 
-/// 处理定义跳转请求：返回当前文档起始位置。
+/// 提取光标所在的标识符文本。
+fn word_at(source : String, line : Int, character : Int) -> String {
+  let offset = position_to_offset(source, line, character)
+  let mut start = offset
+  while start > 0 {
+    let c = source[start - 1]
+    if c == ' ' || c == '\n' || c == '\t' || c == ';' || c == '(' || c == ')' ||
+       c == ',' || c == '.' || c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == '=' {
+      break
+    }
+    start -= 1
+  }
+  let mut end = offset
+  while end < source.length() {
+    let c = source[end]
+    if c == ' ' || c == '\n' || c == '\t' || c == ';' || c == '(' || c == ')' ||
+       c == ',' || c == '.' || c == '{' || c == '}' || c == '[' || c == ']' || c == ':' || c == '=' {
+      break
+    }
+    end += 1
+  }
+  source[start:end].to_owned()
+}
+
+/// 处理定义跳转请求：在当前文档符号表中查找光标标识符的声明位置。
 fn handle_definition(server : LspServer, params : Json) -> Json? {
   let doc = match document_from_params(server, params) {
     Some(value) => value
     None => return None
   }
-  let start : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
-  let end : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
+  let position = match position_from_params(params) {
+    Some(value) => value
+    None => return None
+  }
+  let word = word_at(doc.text, position.0, position.1)
+  if word.length() == 0 {
+    return None
+  }
+  let symbol = match find_symbol(extract_symbols(doc.text), word) {
+    Some(value) => value
+    None => return None
+  }
+  let location = location_at(doc.text, symbol.position)
+  let start : Map[String, Json] = {
+    "line": Json::number((location.line - 1).to_double()),
+    "character": Json::number((location.column - 1).to_double()),
+  }
+  let end : Map[String, Json] = {
+    "line": Json::number((location.line - 1).to_double()),
+    "character": Json::number((location.column - 1 + word.length()).to_double()),
+  }
   let range : Map[String, Json] = { "start": Json::object(start), "end": Json::object(end) }
   let result : Map[String, Json] = {
     "uri": Json::string(doc.uri),

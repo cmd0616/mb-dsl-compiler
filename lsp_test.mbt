@@ -213,11 +213,11 @@ test "LSP：未知方法与定义跳转" {
 
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///d.dsl"),
-    "text": Json::string("let x = 1"),
+    "text": Json::string("let value = 1; value + 2"),
     "version": Json::number(1.0),
   }
   let _ = @mb-dsl-compiler.handle_request(server, @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })))
-  let pos : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
+  let pos : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(17.0) }
   let params : Map[String, Json] = {
     "textDocument": Json::object({ "uri": Json::string("file:///d.dsl") }),
     "position": Json::object(pos),
@@ -228,4 +228,111 @@ test "LSP：未知方法与定义跳转" {
   )
   assert_eq(definition.messages[0].contains("file:///d.dsl"), true)
   assert_eq(definition.messages[0].contains("range"), true)
+}
+
+test "LSP：符号表静态提取" {
+  let source = "struct Point { x: Int, y: Int }; let origin = Point { x: 1, y: 2 }; fn mag(p : Point) -> Int = p.x"
+  let symbols = @mb-dsl-compiler.extract_symbols(source)
+  assert_eq(symbols.length() >= 5, true)
+
+  let names : Array[String] = []
+  for symbol in symbols {
+    names.push(symbol.name)
+  }
+  assert_eq(names.contains("Point"), true)
+  assert_eq(names.contains("origin"), true)
+  assert_eq(names.contains("mag"), true)
+  assert_eq(names.contains("x"), true)
+  assert_eq(names.contains("y"), true)
+
+  match @mb-dsl-compiler.find_symbol(symbols, "mag") {
+    Some(symbol) => {
+      assert_eq(symbol.symbol_kind().kind_name(), "function")
+      assert_eq(symbol.symbol_detail().contains("p : Point"), true)
+      assert_eq(symbol.symbol_position() >= 0, true)
+    }
+    None => assert_eq(false, true)
+  }
+
+  match @mb-dsl-compiler.find_symbol(symbols, "origin") {
+    Some(symbol) => assert_eq(symbol.symbol_kind().kind_name(), "variable")
+    None => assert_eq(false, true)
+  }
+
+  let filtered = @mb-dsl-compiler.filter_symbols(symbols, "ma")
+  assert_eq(filtered.length() >= 1, true)
+  assert_eq(filtered[0].name, "mag")
+}
+
+test "LSP：动态补全包含文档符号" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///sym.dsl"),
+    "text": Json::string("let counter = 1; fn twice(n : Int) -> Int = n * 2"),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  let pos : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///sym.dsl") }),
+    "position": Json::object(pos),
+  }
+  let completion = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(11), "textDocument/completion", Json::object(params)),
+  )
+  assert_eq(completion.messages[0].contains("\"label\":\"counter\""), true)
+  assert_eq(completion.messages[0].contains("\"label\":\"twice\""), true)
+  assert_eq(completion.messages[0].contains("\"label\":\"let\""), true)
+}
+
+test "LSP：真实定义跳转" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let source = "let alpha = 10; fn compute() -> Int = alpha + 1; compute()"
+  let doc : Map[String, Json] = {
+    "uri": Json::string("file:///def.dsl"),
+    "text": Json::string(source),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc) })),
+  )
+  // 光标放在 "alpha + 1" 中的 alpha（第 0 行第 40 字符）
+  let pos : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(40.0) }
+  let params : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///def.dsl") }),
+    "position": Json::object(pos),
+  }
+  let definition = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(12), "textDocument/definition", Json::object(params)),
+  )
+  assert_eq(definition.messages[0].contains("file:///def.dsl"), true)
+  assert_eq(definition.messages[0].contains("range"), true)
+  assert_eq(definition.messages[0].contains("null"), false)
+
+  // 光标在数字字面量上应返回 null（非符号）
+  let doc2 : Map[String, Json] = {
+    "uri": Json::string("file:///lit.dsl"),
+    "text": Json::string("42 + 7"),
+    "version": Json::number(1.0),
+  }
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::notification("textDocument/didOpen", Json::object({ "textDocument": Json::object(doc2) })),
+  )
+  let pos2 : Map[String, Json] = { "line": Json::number(0.0), "character": Json::number(0.0) }
+  let params2 : Map[String, Json] = {
+    "textDocument": Json::object({ "uri": Json::string("file:///lit.dsl") }),
+    "position": Json::object(pos2),
+  }
+  let unknown = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(13), "textDocument/definition", Json::object(params2)),
+  )
+  assert_eq(unknown.messages[0].contains("null"), true)
 }

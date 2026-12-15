@@ -1,6 +1,6 @@
 # 测试矩阵
 
-当前测试总数：**112**，全部通过。
+当前测试总数：**115**，全部通过。
 
 | 层次 | 主要文件 | 覆盖内容 |
 |---|---|---|
@@ -14,7 +14,7 @@
 | 代码生成 | `compiler_test.mbt` | 按需 helper、类型注解、数组生成、内置函数映射 |
 | 模块系统 | `compiler_test.mbt` | `Program` 解析、模块图、重名/未知导入/环诊断、拓扑排序、多文件合并编译、入口缺失、文件来源诊断 |
 | 类型系统 | `compiler_test.mbt` | struct 声明/构造/字段访问、泛型函数与类型变量兼容、类型注解、错误诊断、codegen、格式化、值渲染、REPL 持久化 |
-| LSP | `lsp_test.mbt` | JSON-RPC 协议、帧解析、UTF-8 字节长度、生命周期、诊断发布、文档同步、hover、补全、定义跳转 |
+| LSP | `lsp_test.mbt`、`scripts/verify-lsp.sh` | JSON-RPC 协议、帧解析、UTF-8 字节长度、生命周期、诊断发布、文档同步、hover、动态符号补全、真实定义跳转、流式逐帧响应 |
 | REPL | `compiler_test.mbt` | 会话持久化、失败隔离、命令解析、类型查询、结果渲染、BOM 兼容、`repl` CLI 参数 |
 | CLI | `diagnostic_cli_test.mbt`、`compiler_test.mbt` | 参数解析、命令映射、JSON/文本渲染、退出状态、`build` 参数解析 |
 | 属性测试 | `property_test.mbt` | 确定性随机算术、数组长度/求和、let 绑定一致性 |
@@ -34,5 +34,5 @@ bash scripts/verify-codegen.sh
 
 - 模块边界的符号可见性强制（当前合并后共享同一名字空间，私有符号不会被自动隐藏）。
 - 真实后端产物（当前只生成 MoonBit 源码）。
-- LSP 增量文档同步与完整符号解析（当前为全量同步，定义跳转返回占位位置）。
+- LSP 增量文档同步与跨文件符号解析（当前为全量同步，符号解析限当前文档）。
 - 并发或增量编译（当前不在项目范围内）。

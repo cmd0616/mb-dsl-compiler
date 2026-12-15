@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.8.0`
+Current version: `0.8.1`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -21,10 +21,10 @@ moon run cmd/main -- codegen "let x = 2 + 3; x * 2"
 moon run cmd/main -- format "let x=1+2;x"
 moon run cmd/main -- build ./examples/modules main
 moon run cmd/main -- repl
-moon run cmd/lsp                 # 启动语言服务器（stdio）
+moon build && ./_build/native/debug/build/cmd/lsp/lsp   # 启动语言服务器（stdio，编辑器用二进制）
 ```
 
-`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`repl`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。`repl` 启动交互式会话，变量与函数定义跨行持久。`cmd/lsp` 是语言服务器，提供诊断、hover、补全与定义跳转，详见 `docs/lsp.md`。
+`cmd/main` 是可运行 CLI，支持 `eval`、`check`、`codegen`、`format`、`build`、`repl`、`help`、`version` 命令，支持文本与 JSON 风格输出，并使用语义化退出码：`0` 成功、`1` 编译错误、`2` 参数错误。`build` 扫描目录中的 `.dsl` / `.mbt` 文件，按模块依赖顺序合并编译，默认入口模块为 `main`。`repl` 启动交互式会话，变量与函数定义跨行持久。`cmd/lsp` 是语言服务器（逐帧流式响应、动态符号补全、真实定义跳转），编辑器须用编译后的二进制，详见 `docs/lsp.md`。
 
 ## 为什么需要它
 
@@ -58,7 +58,8 @@ MoonBit 生态缺少一个轻量的、可嵌入的表达式 DSL 编译器示例�
 | `cli` | 命令解析、输出格式、CLI 执行状态与结果渲染 |
 | `repl` | 交互式会话：持久变量/函数状态、逐行求值、命令解析与结果渲染 |
 | `jsonrpc` | JSON-RPC 2.0：请求解析、响应构造、标准错误码、帧解析与 UTF-8 字节长度 |
-| `lsp` | 语言服务器：生命周期、文档管理、诊断发布、hover、补全与定义跳转 |
+| `lsp` | 语言服务器：生命周期、文档管理、诊断发布、hover、动态补全与真实定义跳转 |
+| `lsp_symbols` | 静态符号表：AST 提取变量/函数/struct/字段声明位置与详情 |
 
 ## 文档
 
@@ -140,7 +141,7 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 112 tests passed
+moon test                        # 115 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 ```
 
@@ -167,7 +168,7 @@ bash scripts/verify-codegen.sh   # generated code compiles
 19. REPL 会话跨行持久化变量与函数，失败输入隔离，支持 `:help` / `:env` / `:type` / `:clear` / `:quit`
 20. 用户自定义 `struct` 类型：声明、构造、字段访问，覆盖类型检查、求值、codegen、格式化与 REPL
 21. 泛型函数：`fn name[T](x : T) -> T = x`，支持多类型参数，类型变量贯穿语义与代码生成
-22. LSP 语言服务器：JSON-RPC 2.0 帧解析、UTF-8 字节长度、文档同步、诊断发布、类型 hover 与补全，纯逻辑与 IO 分离
+22. LSP 语言服务器：JSON-RPC 2.0 帧解析、UTF-8 字节长度、逐帧流式即时响应、文档同步、诊断发布、类型 hover、动态符号补全与真实定义跳转，纯逻辑与 IO 分离
 
 ## License
 

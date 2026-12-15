@@ -5,10 +5,14 @@
 ## 启动
 
 ```bash
-moon run cmd/lsp
+moon build
+./_build/native/debug/build/cmd/lsp/lsp        # Linux/macOS
+_build\native\debug\build\cmd\lsp\lsp.exe       # Windows
 ```
 
-服务器通过 stdin 接收 LSP 帧，通过 stdout 返回响应帧。启动时不应输出任何非协议内容到 stdout。
+> 编辑器集成必须使用编译后的二进制。`moon run cmd/lsp` 是编译运行包装器，不会把 stdin 逐帧转发给服务器，会导致客户端等待响应时超时。开发调试可用 `moon run cmd/lsp < input.bin` 做批处理验证，但不适用于真实编辑器。
+
+服务器通过 stdin 接收 LSP 帧，通过 stdout 返回响应帧，采用**逐帧读取、即时响应**的长连接模式：读到一个完整帧就处理并写出响应，不等待 EOF。启动时不应输出任何非协议内容到 stdout。
 
 编辑器配置示例（以 VS Code 的 `client/server` 模式为例）：将 `moon run cmd/lsp` 包装为可执行文件后，作为语言服务器命令配置，语言 ID 使用 `mb-dsl`，文件扩展名 `.dsl`。
 
@@ -71,12 +75,13 @@ Content-Length: <字节数>\r\n
 - 关键字：`let`、`fn`、`struct`、`module`、`import`、`pub`、`if`、`then`、`else`、`true`、`false`
 - 内建类型：`Int`、`Bool`、`String`、`Array`
 - 内建函数：`len`、`first`、`last`
+- **当前文档的动态符号**：变量（`kind=6`）、函数（`kind=3`，含签名 detail）、struct（`kind=23`）与字段名（`kind=5`）
 
-每个候选项的 `kind` 为 `14`（Variable）。
+动态符号通过 `lsp_symbols.mbt` 从 AST 静态提取，不执行源码，无副作用。关键字与内建候选 `kind` 为 `14`（Variable）。
 
 ### 定义跳转（definition）
 
-`textDocument/definition` 返回当前文档起始位置作为占位定义。完整符号解析尚未实现。
+`textDocument/definition` 从光标标识符出发，在当前文档符号表中查找同名声明，返回其精确位置（0-based 行列）。支持变量、函数、struct 与字段；未找到符号时返回 `null`。符号定位基于静态 AST 提取，不做跨文件或跨模块解析。
 
 ## 架构
 
@@ -86,9 +91,10 @@ LSP 采用与 REPL 一致的纯逻辑 + IO 分离：
 |---|---|
 | `jsonrpc.mbt` | JSON-RPC 2.0：请求解析、响应/通知构造、标准错误码、帧解析、UTF-8 字节长度 |
 | `lsp.mbt` | 服务器状态机：生命周期、文档管理、诊断生成、hover、补全、定义跳转 |
-| `cmd/lsp/main.mbt` | stdio 入口：读取全部输入、逐帧分发、写出响应帧 |
+| `lsp_symbols.mbt` | 静态符号表：从 AST 提取变量/函数/struct/字段的声明位置与详情 |
+| `cmd/lsp/main.mbt` | stdio 入口：逐帧读取（`read_until` + `read_exactly`）、即时分发与响应 |
 
-核心类型：`RpcError`、`RequestId`、`RpcRequest`、`LspServer`、`LspDocument`、`LspOutcome`。
+核心类型：`RpcError`、`RequestId`、`RpcRequest`、`LspServer`、`LspDocument`、`LspOutcome`、`Symbol`、`SymbolKind`。
 
 ## 错误码
 
@@ -102,6 +108,6 @@ JSON-RPC 层使用标准错误码：
 ## 已知边界
 
 - 文档同步为全量模式（`textDocumentSync: 2`），未实现增量 range 编辑。
-- 定义跳转返回占位位置，未实现跨符号解析。
+- 定义跳转与补全的符号解析限于当前文档，不支持跨文件/跨模块。
 - hover 的类型推断基于重放文档语句，对有副作用或错误的语句会跳过。
-- 补全候选为静态集合，未基于当前会话的自定义符号动态生成。
+- 编辑器集成需使用编译后的二进制，而非 `moon run` 包装器。

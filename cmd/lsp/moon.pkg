@@ -3,6 +3,7 @@ pkgtype(kind: "executable")
 import {
   "cmd0616/mb-dsl-compiler" @compiler,
   "moonbitlang/core/async/stdio",
+  "moonbitlang/core/encoding/utf8" @utf8,
 }
 
 options("allow-experimental-packages": true)

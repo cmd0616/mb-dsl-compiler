@@ -4,6 +4,30 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.8.1] - 2026-12-16
+
+### Fixed
+
+- **LSP deadlock**: replaced `read_all()` batch input with true streaming frame reading (`read_until` + `read_exactly`), responding immediately per frame. The server now works with real editor long-lived connections instead of requiring EOF.
+- Documented that editor integrations must use the compiled binary, not the `moon run` wrapper (which does not forward stdin frame-by-frame).
+- LSP smoke test rewritten to exercise streaming (multiple frames written with stdin open) and to assert dynamic completion and real definition.
+
+### Added
+
+- `lsp_symbols.mbt`: static symbol table extracted from AST — variable/function/struct/field declarations with positions and detail strings.
+- Dynamic completion now includes document symbols (variables, functions with signatures, structs, fields) in addition to keywords and builtins.
+- Real `textDocument/definition`: resolves the identifier under the cursor to its declaration location in the current document; returns `null` when unresolved.
+- `SymbolKind::kind_name()` for stable kind naming.
+
+### Changed
+
+- Module, CLI and LSP serverInfo versions unified at `0.8.1`.
+
+### Known limitations
+
+- Document sync uses full-text mode; symbol resolution is current-document only (no cross-file / cross-module).
+- Editors must launch the compiled `lsp` binary, not `moon run cmd/lsp`.
+
 ## [0.8.0] - 2026-12-15
 
 ### Added
