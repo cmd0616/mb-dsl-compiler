@@ -1,6 +1,6 @@
 # mb-dsl-compiler
 
-Current version: `0.9.0`
+Current version: `0.9.1`
 
 **A small expression DSL compiler for MoonBit** — 完整的编译器前端管线：词法分析 → 递归下降解析 → AST → 静态检查 → 解释执行 / 代码生成。
 
@@ -140,8 +140,9 @@ let code = generate_source("let x = 1 + 2")
 ## 验证
 
 ```powershell
+bash scripts/verify-version.sh   # moon.mod and source versions agree
 moon check                       # 0 errors, 0 warnings
-moon test                        # 125 tests passed
+moon test                        # 128 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 bash scripts/verify-lsp.sh       # LSP client integration session
 bash scripts/coverage.sh         # coverage summary + HTML report

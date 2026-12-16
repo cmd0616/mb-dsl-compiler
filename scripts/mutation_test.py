@@ -21,15 +21,15 @@ OPERATORS = [
     (" && ", " || "),
     (" >= ", " <= "),
 ]
-MAX_PER_FILE = 2
-MAX_TOTAL = 10
-EXCLUDE_DIRS = {"_build", "coverage", ".git", ".codebuddy"}
+MAX_PER_FILE = 4
+MAX_TOTAL = 20
+EXCLUDE_DIRS = {"_build", "coverage", ".git"}
 EXCLUDE_PREFIXES = (".lsp-",)
 
 
 def run_tests(cwd):
     result = subprocess.run(
-        ["moon", "test", "--no-render"],
+        [os.environ.get("MOON", "moon"), "test", "--no-render"],
         cwd=cwd,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -59,11 +59,11 @@ def collect_mutants():
             content = handle.read()
         count = 0
         for old, new in OPERATORS:
-            for match in re.finditer(re.escape(old), content):
-                mutants.append((filename, match.start(), len(old), new, content))
-                count += 1
-                if count >= MAX_PER_FILE:
-                    break
+            match = re.search(re.escape(old), content)
+            if match is None:
+                continue
+            mutants.append((filename, match.start(), len(old), new, content))
+            count += 1
             if count >= MAX_PER_FILE:
                 break
         if len(mutants) >= MAX_TOTAL:

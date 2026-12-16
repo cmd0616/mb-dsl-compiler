@@ -5,9 +5,8 @@ cd "$(dirname "$0")/.."
 
 MOON=${MOON:-moon}
 if ! command -v "$MOON" >/dev/null 2>&1; then
-  if [ -x "/mnt/e/MoonBit/bin/moon.exe" ]; then
-    MOON="/mnt/e/MoonBit/bin/moon.exe"
-  fi
+  echo "moon not found; set MOON to the moon executable" >&2
+  exit 1
 fi
 
 if ! command -v python3 >/dev/null 2>&1; then
@@ -28,16 +27,23 @@ if [ ! -x "$BIN" ] && [ ! -f "$BIN" ]; then
   exit 1
 fi
 
-LSP_BIN="$BIN" python3 - <<'PY'
+PROJECT_ROOT="$(pwd)" LSP_BIN="$BIN" python3 - <<'PY'
 import json
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
 import time
 
 binary = os.environ["LSP_BIN"]
+with open(os.path.join(os.environ["PROJECT_ROOT"], "moon.mod"), encoding="utf-8") as handle:
+    match = re.search(r'^version = "([^"]+)"', handle.read(), re.MULTILINE)
+if match is None:
+    print("LSP client integration test failed: unable to read version from moon.mod", file=sys.stderr)
+    sys.exit(1)
+expected_version = match.group(1)
 
 
 def frame(message):
@@ -168,8 +174,8 @@ for capability in (
 ):
     if capability not in initialize.get("capabilities", {}):
         fail("initialize response missing " + capability)
-if initialize.get("serverInfo", {}).get("version") != "0.9.0":
-    fail("initialize response version is not 0.9.0")
+if initialize.get("serverInfo", {}).get("version") != expected_version:
+    fail("initialize response version is not " + expected_version)
 notify("initialized", {})
 print("initialize responded in %.2fs with full capabilities" % (time.time() - started))
 

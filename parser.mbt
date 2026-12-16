@@ -184,7 +184,7 @@ fn parse_type_ann(p : Parser) -> TypeAnn {
   }
   let base = base_type_from_text(token.text)
   if base == TypeAnn::unknown() {
-    p.add_error("E020", "unknown type annotation: " + token.text, token.position)
+    p.add_error(DiagnosticCode::unknown_type_annotation().text(), "unknown type annotation: " + token.text, token.position)
     return TypeAnn::unknown()
   }
   match base {
@@ -195,7 +195,7 @@ fn parse_type_ann(p : Parser) -> TypeAnn {
         if p.check(RBracket) {
           let _ = p.advance()
         } else {
-          p.add_error("E023", "expected ']' in type annotation", p.current_position())
+          p.add_error(DiagnosticCode::unmatched_bracket().text(), "expected ']' in type annotation", p.current_position())
         }
         TypeAnn::array_of(element)
       } else {
@@ -221,7 +221,11 @@ fn parse_args(p : Parser) -> Array[Expr] {
       let _ = p.advance()
       break
     } else {
-      p.add_error("E018", "expected ')' after call arguments", p.current_position())
+      p.add_error(
+        DiagnosticCode::unmatched_parenthesis().text(),
+        "expected ')' after call arguments",
+        p.current_position(),
+      )
       break
     }
   }
@@ -237,11 +241,11 @@ fn parse_struct_fields(p : Parser) -> Array[(String, Expr)] {
   }
   while !p.at_end() {
     if !p.check(Ident) {
-      p.add_error("E013", "expected field name", p.current_position())
+      p.add_error(DiagnosticCode::expected_identifier().text(), "expected field name", p.current_position())
       break
     }
     let name = p.advance().text
-    let _ = p.expect(Colon, "E014", "expected ':' after field name")
+    let _ = p.expect(Colon, DiagnosticCode::expected_assign().text(), "expected ':' after field name")
     let value = parse_expr(p)
     fields.push((name, value))
     if p.check(Comma) {
@@ -250,7 +254,7 @@ fn parse_struct_fields(p : Parser) -> Array[(String, Expr)] {
       let _ = p.advance()
       break
     } else {
-      p.add_error("E034", "expected '}' after struct fields", p.current_position())
+      p.add_error(DiagnosticCode::struct_syntax().text(), "expected '}' after struct fields", p.current_position())
       break
     }
   }
@@ -271,7 +275,11 @@ fn parse_array(p : Parser) -> Expr {
       let _ = p.advance()
       break
     } else {
-      p.add_error("E018", "expected ']' after array elements", p.current_position())
+      p.add_error(
+        DiagnosticCode::unmatched_bracket().text(),
+        "expected ']' after array elements",
+        p.current_position(),
+      )
       break
     }
   }
@@ -291,7 +299,7 @@ fn parse_params(p : Parser) -> Array[Param] {
       let ty = if p.eat(Colon) { parse_type_ann(p) } else { TypeAnn::unknown() }
       params.push(Param::new(name, ty))
     } else {
-      p.add_error("E013", "expected parameter name", p.current_position())
+      p.add_error(DiagnosticCode::expected_identifier().text(), "expected parameter name", p.current_position())
       break
     }
     if p.check(Comma) {
@@ -300,7 +308,11 @@ fn parse_params(p : Parser) -> Array[Param] {
       let _ = p.advance()
       break
     } else {
-      p.add_error("E018", "expected ')' after function parameters", p.current_position())
+      p.add_error(
+        DiagnosticCode::unmatched_parenthesis().text(),
+        "expected ')' after function parameters",
+        p.current_position(),
+      )
       break
     }
   }
@@ -309,7 +321,7 @@ fn parse_params(p : Parser) -> Array[Param] {
 
 fn parse_primary(p : Parser) -> Expr {
   if p.at_end() {
-    p.add_error("E010", "expected expression", p.current_position())
+    p.add_error(DiagnosticCode::expected_expression().text(), "expected expression", p.current_position())
     Expr::num(0)
   } else {
     let t = p.advance()
@@ -333,32 +345,32 @@ fn parse_primary(p : Parser) -> Expr {
         if p.check(RParen) {
           let _ = p.advance()
         } else {
-          p.add_error("E003", "unclosed parenthesis", p.current_position())
+          p.add_error(DiagnosticCode::unmatched_parenthesis().text(), "unclosed parenthesis", p.current_position())
         }
         e
       }
       KwIf => {
         let cond = parse_expr(p)
-        let _ = p.expect(KwThen, "E015", "expected 'then'")
+        let _ = p.expect(KwThen, DiagnosticCode::expected_then().text(), "expected 'then'")
         let then_e = parse_expr(p)
-        let _ = p.expect(KwElse, "E016", "expected 'else'")
+        let _ = p.expect(KwElse, DiagnosticCode::expected_else().text(), "expected 'else'")
         let else_e = parse_expr(p)
         If(cond, then_e, else_e)
       }
       Eof => {
-        p.add_error("E002", "unknown character: " + t.text, t.position)
+        p.add_error(DiagnosticCode::unknown_character().text(), "unknown character: " + t.text, t.position)
         Expr::num(0)
       }
       RParen => {
-        p.add_error("E003", "unmatched parenthesis", t.position)
+        p.add_error(DiagnosticCode::unmatched_parenthesis().text(), "unmatched parenthesis", t.position)
         Expr::num(0)
       }
       RBracket => {
-        p.add_error("E023", "unmatched bracket", t.position)
+        p.add_error(DiagnosticCode::unmatched_bracket().text(), "unmatched bracket", t.position)
         Expr::num(0)
       }
       _ => {
-        p.add_error("E012", "unexpected token: " + t.text, t.position)
+        p.add_error(DiagnosticCode::unexpected_token().text(), "unexpected token: " + t.text, t.position)
         Expr::num(0)
       }
     }
@@ -373,7 +385,7 @@ fn parse_postfix(p : Parser) -> Expr {
       let field = p.advance().text
       expr = Expr::field(expr, field)
     } else {
-      p.add_error("E013", "expected field name after '.'", p.current_position())
+      p.add_error(DiagnosticCode::expected_identifier().text(), "expected field name after '.'", p.current_position())
     }
   }
   expr
@@ -414,7 +426,7 @@ fn parse_module_decl(p : Parser) -> Unit {
   if p.check(Ident) {
     p.module_name = p.advance().text
   } else {
-    p.add_error("E026", "expected module name after 'module'", p.current_position())
+    p.add_error(DiagnosticCode::expected_module_name().text(), "expected module name after 'module'", p.current_position())
   }
 }
 
@@ -423,7 +435,7 @@ fn parse_import_decl(p : Parser) -> Unit {
   if p.check(Ident) {
     p.imports.push(p.advance().text)
   } else {
-    p.add_error("E027", "expected module name after 'import'", p.current_position())
+    p.add_error(DiagnosticCode::expected_import_name().text(), "expected module name after 'import'", p.current_position())
   }
 }
 
@@ -433,17 +445,17 @@ fn parse_struct_stmt(p : Parser) -> Stmt {
   if p.check(Ident) {
     name = p.advance().text
   } else {
-    p.add_error("E013", "expected struct name", p.current_position())
+    p.add_error(DiagnosticCode::expected_identifier().text(), "expected struct name", p.current_position())
   }
   if !p.check(LBrace) {
-    p.add_error("E034", "expected '{' after struct name", p.current_position())
+    p.add_error(DiagnosticCode::struct_syntax().text(), "expected '{' after struct name", p.current_position())
     return Stmt::struct_def(name, [])
   }
   let _ = p.advance()
   let fields : Array[Param] = []
   while !p.at_end() && !p.check(RBrace) {
     if !p.check(Ident) {
-      p.add_error("E013", "expected field name", p.current_position())
+      p.add_error(DiagnosticCode::expected_identifier().text(), "expected field name", p.current_position())
       break
     }
     let field_name = p.advance().text
@@ -455,7 +467,7 @@ fn parse_struct_stmt(p : Parser) -> Stmt {
       break
     }
   }
-  let _ = p.expect(RBrace, "E034", "expected '}' after struct fields")
+  let _ = p.expect(RBrace, DiagnosticCode::struct_syntax().text(), "expected '}' after struct fields")
   Stmt::struct_def(name, fields)
 }
 
@@ -468,14 +480,14 @@ fn parse_type_params(p : Parser) -> Array[String] {
         if p.check(Ident) {
           result.push(p.advance().text)
         } else {
-          p.add_error("E038", "expected type parameter name", p.current_position())
+          p.add_error(DiagnosticCode::generic_syntax().text(), "expected type parameter name", p.current_position())
           break
         }
       }
     } else {
-      p.add_error("E038", "expected type parameter name", p.current_position())
+      p.add_error(DiagnosticCode::generic_syntax().text(), "expected type parameter name", p.current_position())
     }
-    let _ = p.expect(RBracket, "E038", "expected ']' after type parameters")
+    let _ = p.expect(RBracket, DiagnosticCode::generic_syntax().text(), "expected ']' after type parameters")
   }
   result
 }
@@ -486,7 +498,7 @@ fn parse_fn_stmt(p : Parser) -> Stmt {
   if p.check(Ident) {
     name = p.advance().text
   } else {
-    p.add_error("E013", "expected function name", p.current_position())
+    p.add_error(DiagnosticCode::expected_identifier().text(), "expected function name", p.current_position())
   }
   let saved_type_params = p.type_params
   let type_params = parse_type_params(p)
@@ -494,12 +506,16 @@ fn parse_fn_stmt(p : Parser) -> Stmt {
   if p.check(LParen) {
     let params = parse_params(p)
     let return_type = if p.eat(Arrow) { parse_type_ann(p) } else { TypeAnn::unknown() }
-    let _ = p.expect(Assign, "E014", "expected '=' after function signature")
+    let _ = p.expect(Assign, DiagnosticCode::expected_assign().text(), "expected '=' after function signature")
     let body = parse_expr(p)
     p.type_params = saved_type_params
     Stmt::function_generic(name, type_params, params, return_type, body)
   } else {
-    p.add_error("E018", "expected '(' after function name", p.current_position())
+    p.add_error(
+      DiagnosticCode::unexpected_token().text(),
+      "expected '(' after function name",
+      p.current_position(),
+    )
     p.type_params = saved_type_params
     Stmt::function_generic(name, [], [], TypeAnn::unknown(), Expr::num(0))
   }
@@ -534,18 +550,18 @@ fn parse_stmt(p : Parser) -> Stmt {
     if p.check(Ident) {
       name = p.advance().text
     } else {
-      p.add_error("E013", "expected identifier after 'let'", p.current_position())
+      p.add_error(DiagnosticCode::expected_identifier().text(), "expected identifier after 'let'", p.current_position())
       if !p.at_end() {
         let _ = p.advance()
       }
     }
     let ty = if p.eat(Colon) { parse_type_ann(p) } else { TypeAnn::unknown() }
-    let _ = p.expect(Assign, "E014", "expected '=' after variable name")
+    let _ = p.expect(Assign, DiagnosticCode::expected_assign().text(), "expected '=' after variable name")
     let value = parse_expr(p)
     Stmt::let_typed(name, ty, value)
   } else {
     if is_pub {
-      p.add_error("E025", "'pub' must precede a function or let declaration", p.current_position())
+      p.add_error(DiagnosticCode::invalid_pub().text(), "'pub' must precede a function or let declaration", p.current_position())
     }
     ExprStmt(parse_expr(p))
   }
@@ -566,7 +582,7 @@ pub fn parse_program_tokens_with_diagnostics(tokens : Array[Token]) -> ProgramRe
   while !p.at_end() {
     if p.peek().kind == Eof && p.peek().text != "" {
       let bad = p.advance()
-      p.add_error("E002", "unknown character: " + bad.text, bad.position)
+      p.add_error(DiagnosticCode::unknown_character().text(), "unknown character: " + bad.text, bad.position)
       continue
     }
     let before = p.pos
@@ -585,9 +601,9 @@ pub fn parse_program_tokens_with_diagnostics(tokens : Array[Token]) -> ProgramRe
         let _ = p.advance()
       } else if p.peek().kind == Eof && p.peek().text != "" {
         let bad = p.advance()
-        p.add_error("E002", "unknown character: " + bad.text, bad.position)
+        p.add_error(DiagnosticCode::unknown_character().text(), "unknown character: " + bad.text, bad.position)
       } else {
-        p.add_error("E011", "expected ';' between statements", p.current_position())
+        p.add_error(DiagnosticCode::expected_semicolon().text(), "expected ';' between statements", p.current_position())
         p.sync()
       }
     }

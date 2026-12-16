@@ -55,13 +55,11 @@ fn call_depth_limit() -> Int {
   32
 }
 
-fn builtin_expected_type(name : String, index : Int) -> String {
-  match name {
-    "len" => "Unknown"
-    "first" => "Array"
-    "last" => "Array"
-    "sum_array" => "Array"
-    _ => if index >= 0 { "Int" } else { "Int" }
+fn builtin_expected_type(name : String, _index : Int) -> String {
+  match builtin_param_category(name) {
+    "unknown" => "Unknown"
+    "array" => "Array"
+    _ => "Int"
   }
 }
 
@@ -85,7 +83,7 @@ fn validate_builtin_args(
     }
     if !ok {
       diagnostics.error(
-        if i == 0 { "E101" } else { "E102" },
+        if i == 0 { DiagnosticCode::type_mismatch_lhs().text() } else { DiagnosticCode::type_mismatch_rhs().text() },
         "function '" + name + "' argument " + (i + 1).to_string() +
           " expects " + expected + ", got " + arg.kind().name(),
         position,
@@ -121,7 +119,7 @@ fn eval_call_diag(
 ) -> Value {
   let values = eval_args(args, env, diagnostics, funcs, position, depth)
   if depth >= call_depth_limit() {
-    diagnostics.error("E019", "call depth exceeded in function: " + name, position)
+    diagnostics.error(DiagnosticCode::call_depth_exceeded().text(), "call depth exceeded in function: " + name, position)
     return Value::int(0)
   }
   // 用户定义函数优先于内置函数，允许覆盖如 first/len 等内置名。
@@ -129,7 +127,7 @@ fn eval_call_diag(
     Some(func) => {
       if func.params.length() != values.length() {
         diagnostics.error(
-          "E018",
+          DiagnosticCode::call_arity_mismatch().text(),
           "function '" + name + "' expects " + func.params.length().to_string() +
             " arguments, got " + values.length().to_string(),
           position,
@@ -150,7 +148,7 @@ fn eval_call_diag(
   if arity >= 0 {
     if arity != values.length() {
       diagnostics.error(
-        "E018",
+        DiagnosticCode::call_arity_mismatch().text(),
         "function '" + name + "' expects " + arity.to_string() +
           " arguments, got " + values.length().to_string(),
         position,
@@ -160,7 +158,7 @@ fn eval_call_diag(
     validate_builtin_args(name, values, diagnostics, position)
     return call_builtin(name, values)
   }
-  diagnostics.error("E017", "unknown function: " + name, position)
+  diagnostics.error(DiagnosticCode::unknown_function().text(), "unknown function: " + name, position)
   Value::int(0)
 }
 
@@ -191,7 +189,7 @@ fn eval_expr_diag(
       match value.field(field) {
         Some(v) => v
         None => {
-          diagnostics.error("E036", "unknown field '" + field + "'", position)
+          diagnostics.error(DiagnosticCode::unknown_field().text(), "unknown field '" + field + "'", position)
           Value::int(0)
         }
       }
@@ -200,7 +198,7 @@ fn eval_expr_diag(
       match env.get(name) {
         Some(v) => v
         None => {
-          diagnostics.error("E001", "undefined variable: " + name, position)
+          diagnostics.error(DiagnosticCode::undefined_variable().text(), "undefined variable: " + name, position)
           Value::int(0)
         }
       }
@@ -210,20 +208,20 @@ fn eval_expr_diag(
       let rv = eval_expr_diag(rhs, env, diagnostics, position, funcs, depth)
       if !lv.matches(ValueKind::int_type()) {
         diagnostics.error(
-          "E101",
+          DiagnosticCode::type_mismatch_lhs().text(),
           "operator '" + op + "' expects Int lhs, got " + lv.kind().name(),
           position,
         )
       }
       if !rv.matches(ValueKind::int_type()) {
         diagnostics.error(
-          "E102",
+          DiagnosticCode::type_mismatch_rhs().text(),
           "operator '" + op + "' expects Int rhs, got " + rv.kind().name(),
           position,
         )
       }
       if op != "+" && op != "-" && op != "*" && op != "/" {
-        diagnostics.error("E106", "unknown operator: " + op, position)
+        diagnostics.error(DiagnosticCode::unknown_operator().text(), "unknown operator: " + op, position)
         Value::int(0)
       } else if !lv.matches(ValueKind::int_type()) || !rv.matches(ValueKind::int_type()) {
         Value::int(0)
@@ -236,7 +234,7 @@ fn eval_expr_diag(
           "*" => Value::int(a * b)
           "/" => {
             if b == 0 {
-              diagnostics.error("E103", "division by zero", position)
+              diagnostics.error(DiagnosticCode::division_by_zero().text(), "division by zero", position)
               Value::int(0)
             } else {
               Value::int(a / b)
@@ -251,20 +249,20 @@ fn eval_expr_diag(
       let rv = eval_expr_diag(rhs, env, diagnostics, position, funcs, depth)
       if !lv.matches(ValueKind::int_type()) {
         diagnostics.error(
-          "E101",
+          DiagnosticCode::type_mismatch_lhs().text(),
           "operator '" + op + "' expects Int lhs, got " + lv.kind().name(),
           position,
         )
       }
       if !rv.matches(ValueKind::int_type()) {
         diagnostics.error(
-          "E102",
+          DiagnosticCode::type_mismatch_rhs().text(),
           "operator '" + op + "' expects Int rhs, got " + rv.kind().name(),
           position,
         )
       }
       if op != ">" && op != "<" {
-        diagnostics.error("E106", "unknown comparison operator: " + op, position)
+        diagnostics.error(DiagnosticCode::unknown_operator().text(), "unknown comparison operator: " + op, position)
         Value::bool(false)
       } else if !lv.matches(ValueKind::int_type()) || !rv.matches(ValueKind::int_type()) {
         Value::bool(false)
@@ -278,7 +276,7 @@ fn eval_expr_diag(
       let cv = eval_expr_diag(cond, env, diagnostics, position, funcs, depth)
       if !cv.matches(ValueKind::bool_type()) {
         diagnostics.error(
-          "E104",
+          DiagnosticCode::invalid_condition().text(),
           "if condition expects Bool, got " + cv.kind().name(),
           position,
         )
@@ -392,11 +390,10 @@ pub fn eval_with_trace(stmts : Array[Stmt]) -> (ValueEnv, Array[String]) {
 }
 
 fn call_result_type(name : String) -> String {
-  match name {
-    "len" => "Int"
-    "first" => "Unknown"
-    "last" => "Unknown"
-    _ => "Int"
+  if builtin_result_category(name) == "element" {
+    "Unknown"
+  } else {
+    "Int"
   }
 }
 

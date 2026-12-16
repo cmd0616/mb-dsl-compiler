@@ -14,7 +14,7 @@ _build\native\debug\build\cmd\lsp\lsp.exe       # Windows
 
 服务器通过 stdin 接收 LSP 帧，通过 stdout 返回响应帧，采用**逐帧读取、即时响应**的长连接模式：读到一个完整帧就处理并写出响应，不等待 EOF。启动时不应输出任何非协议内容到 stdout。
 
-编辑器配置示例（以 VS Code 的 `client/server` 模式为例）：将 `moon run cmd/lsp` 包装为可执行文件后，作为语言服务器命令配置，语言 ID 使用 `mb-dsl`，文件扩展名 `.dsl`。
+编辑器配置示例（以 VS Code 的 `client/server` 模式为例）：将编译产物 `_build/native/debug/build/cmd/lsp/lsp`（Windows 为 `lsp.exe`）配置为语言服务器命令，语言 ID 使用 `mb-dsl`，文件扩展名 `.dsl`。
 
 ## 帧格式
 

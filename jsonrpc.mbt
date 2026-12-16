@@ -220,6 +220,26 @@ fn byte_offset_to_char_index(text : String, start : Int, target_bytes : Int) -> 
   i
 }
 
+/// 从单行 header 中提取 Content-Length；无有效值返回 0。
+pub fn content_length_from_header_line(line : String) -> Int {
+  let lower = line.trim().to_lower()
+  let prefix = "content-length:"
+  if !lower.has_prefix(prefix) {
+    return 0
+  }
+  let digits = line.trim()[prefix.length():]
+  let mut value = 0
+  let mut i = 0
+  while i < digits.length() {
+    let c = digits[i]
+    if c >= '0' && c <= '9' {
+      value = value * 10 + (c.to_int() - '0'.to_int())
+    }
+    i += 1
+  }
+  value
+}
+
 /// 从 LSP 输入流中解析所有 JSON-RPC 帧的 body。
 pub fn parse_frames(input : String) -> Array[String] {
   let frames : Array[String] = []
@@ -236,20 +256,7 @@ pub fn parse_frames(input : String) -> Array[String] {
       if line.length() == 0 {
         header_done = true
       } else {
-        let lower = line.to_lower()
-        if lower.has_prefix("content-length:") {
-          let digits = line[15:]
-          let mut value = 0
-          let mut j = 0
-          while j < digits.length() {
-            let c = digits[j]
-            if c >= '0' && c <= '9' {
-              value = value * 10 + (c.to_int() - '0'.to_int())
-            }
-            j += 1
-          }
-          length = value
-        }
+        length = content_length_from_header_line(line)
       }
       if i < input.length() {
         i = skip_newline(input, i)

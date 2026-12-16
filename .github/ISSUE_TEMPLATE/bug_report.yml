@@ -12,7 +12,7 @@ body:
     attributes:
       label: Version
       description: Output of `moon run cmd/main -- version`
-      placeholder: mb-dsl-compiler 0.8.1
+      placeholder: mb-dsl-compiler 0.9.1
     validations:
       required: true
   - type: textarea

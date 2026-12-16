@@ -14,19 +14,8 @@ async fn write_frame(message : String) -> Unit raise {
 fn header_content_length(header : String) -> Int {
   let mut result = 0
   for raw_line in header.split("\n") {
-    let line = raw_line.trim()
-    let lower = line.to_lower()
-    if lower.has_prefix("content-length:") {
-      let digits = line[15:].trim()
-      let mut value = 0
-      let mut i = 0
-      while i < digits.length() {
-        let c = digits[i]
-        if c >= '0' && c <= '9' {
-          value = value * 10 + (c.to_int() - '0'.to_int())
-        }
-        i += 1
-      }
+    let value = @compiler.content_length_from_header_line(raw_line.to_owned())
+    if value > 0 {
       result = value
     }
   }

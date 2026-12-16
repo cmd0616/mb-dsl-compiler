@@ -120,13 +120,13 @@ pub fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Un
   while i < tokens.length() {
     let token = tokens[i]
     if token.kind == Eof && token.text != "" {
-      diagnostics.error("E002", "unknown character: " + token.text, token.position)
+      diagnostics.error(DiagnosticCode::unknown_character().text(), "unknown character: " + token.text, token.position)
     }
     if token.kind == LParen {
       depth += 1
     } else if token.kind == RParen {
       if depth == 0 {
-        diagnostics.error("E003", "unmatched parenthesis", token.position)
+        diagnostics.error(DiagnosticCode::unmatched_parenthesis().text(), "unmatched parenthesis", token.position)
       } else {
         depth -= 1
       }
@@ -134,7 +134,7 @@ pub fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Un
       bracket_depth += 1
     } else if token.kind == RBracket {
       if bracket_depth == 0 {
-        diagnostics.error("E023", "unmatched bracket", token.position)
+        diagnostics.error(DiagnosticCode::unmatched_bracket().text(), "unmatched bracket", token.position)
       } else {
         bracket_depth -= 1
       }
@@ -142,10 +142,10 @@ pub fn validate_tokens(tokens : Array[Token], diagnostics : DiagnosticBag) -> Un
     i += 1
   }
   if depth > 0 && tokens.length() > 0 {
-    diagnostics.error("E003", "unclosed parenthesis", tokens[tokens.length() - 1].position)
+    diagnostics.error(DiagnosticCode::unmatched_parenthesis().text(), "unclosed parenthesis", tokens[tokens.length() - 1].position)
   }
   if bracket_depth > 0 && tokens.length() > 0 {
-    diagnostics.error("E023", "unclosed bracket", tokens[tokens.length() - 1].position)
+    diagnostics.error(DiagnosticCode::unmatched_bracket().text(), "unclosed bracket", tokens[tokens.length() - 1].position)
   }
 }
 
@@ -155,7 +155,7 @@ pub fn compile(src : String, config : CompileConfig) -> CompileResult {
 
   let tokens = tokenize(src)
   if !has_meaningful_token(tokens) {
-    diagnostics.error("E000", "empty source", 0)
+    diagnostics.error(DiagnosticCode::empty_source().text(), "empty source", 0)
     return CompileResult::new(Value::int(0), "", diagnostics, false)
   }
   validate_tokens(tokens, diagnostics)

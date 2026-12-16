@@ -18,7 +18,7 @@
 | `E015` | `EXPECTED_THEN` | Error | `if` 缺少 `then` | 补上 `then` 分支 |
 | `E016` | `EXPECTED_ELSE` | Error | `if` 缺少 `else` | 补上 `else` 分支 |
 | `E017` | `UNKNOWN_FUNCTION` | Error | 调用了未定义函数 | 先定义函数或改用内置函数 |
-| `E018` | `CALL_ARITY_MISMATCH` | Error | 调用参数数量不匹配，或函数语法缺少 `(` / `)` | 检查形参与实参数量及括号 |
+| `E018` | `CALL_ARITY_MISMATCH` | Error | 调用参数数量不匹配 | 检查形参与实参数量 |
 | `E019` | `CALL_DEPTH_EXCEEDED` | Error | 函数递归深度超过 32 层 | 消除递归或改写为迭代表达式 |
 | `E020` | `UNKNOWN_TYPE` | Error | 类型注解无法识别 | 使用 `Int` / `Bool` / `String` / `Array` |
 | `E021` | `ANNOTATION_MISMATCH` | Error | 值与类型注解不匹配 | 调整注解或初始值类型 |

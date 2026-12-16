@@ -202,11 +202,11 @@ pub fn from_report(report : CheckReport) -> DiagnosticBag {
   while i < report.errors.length() {
     let message = report.errors[i]
     if has_prefix(message, "warning:") {
-      bag.warning("W001", message, i)
+      bag.warning(DiagnosticCode::zero_literal().text(), message, i)
     } else if has_prefix(message, "note:") {
-      bag.info("I001", message, i)
+      bag.info(DiagnosticCode::division_operation().text(), message, i)
     } else {
-      bag.error("E001", message, i)
+      bag.error(DiagnosticCode::undefined_variable().text(), message, i)
     }
     i += 1
   }

@@ -132,7 +132,7 @@ fn dfs_visit(
         dfs_visit(dep, units, states, order, diagnostics)
       } else if states[dep] == 1 {
         diagnostics.error_at(
-          "E032",
+          DiagnosticCode::circular_import().text(),
           "circular module dependency: " + units[index].name + " -> " + import_name,
           0,
           units[index].file,
@@ -167,7 +167,7 @@ pub fn build_module_graph(sources : Array[SourceFile]) -> ModuleGraph {
       module_name_from_path(source.path)
     }
     if find_unit_index(units, name) >= 0 {
-      diagnostics.error_at("E030", "duplicate module name: " + name, 0, source.path)
+      diagnostics.error_at(DiagnosticCode::duplicate_module().text(), "duplicate module name: " + name, 0, source.path)
       continue
     }
     units.push(ModuleUnit::new(name, source.path, program))
@@ -177,7 +177,7 @@ pub fn build_module_graph(sources : Array[SourceFile]) -> ModuleGraph {
     for import_name in unit.program.imports {
       if find_unit_index(units, import_name) < 0 {
         diagnostics.error_at(
-          "E031",
+          DiagnosticCode::unknown_import().text(),
           "unknown module '" + import_name + "' imported by " + unit.name,
           0,
           unit.file,
@@ -261,7 +261,7 @@ fn check_ref_visibility(
   }
   if !is_name_visible(name, unit, definitions, exports) {
     diagnostics.error_at(
-      "E039",
+      DiagnosticCode::invisible_name().text(),
       "name '" + name + "' is not visible in module '" + unit.name +
       "': import the defining module and mark the declaration pub",
       0,
@@ -405,7 +405,7 @@ pub fn merge_program(graph : ModuleGraph, entry : String) -> MergeResult {
     }
   }
   if !found_entry {
-    graph.diagnostics.error("E033", "entry module not found: " + entry, 0)
+    graph.diagnostics.error(DiagnosticCode::entry_not_found().text(), "entry module not found: " + entry, 0)
   }
   let program = Program::with_module(entry, imports, stmts, exports)
   MergeResult::new(program, graph)

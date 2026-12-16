@@ -84,8 +84,8 @@ pub fn position_to_offset(source : String, line : Int, character : Int) -> Int {
 /// 构建 LSP Position JSON（0-based）。
 fn position_json(source : String, offset : Int) -> Json {
   let location = location_at(source, offset)
-  let line = if location.line > 0 { location.line - 1 } else { 0 }
-  let character = if location.column > 0 { location.column - 1 } else { 0 }
+  let line = zero_based(location.line)
+  let character = zero_based(location.column)
   let fields : Map[String, Json] = {
     "line": Json::number(line.to_double()),
     "character": Json::number(character.to_double()),
@@ -118,6 +118,12 @@ fn diagnostic_json(source : String, diagnostic : Diagnostic) -> Json {
     "source": Json::string("mb-dsl"),
     "message": Json::string(diagnostic.message),
   }
+  let code = DiagnosticCode::from_text(diagnostic.code)
+  let symbol = code.suggested_symbol(diagnostic.message)
+  if symbol.length() > 0 {
+    let data : Map[String, Json] = { "suggestedSymbol": Json::string(symbol) }
+    fields["data"] = Json::object(data)
+  }
   Json::object(fields)
 }
 
@@ -135,6 +141,11 @@ pub fn publish_diagnostics(uri : String, source : String) -> String {
     "diagnostics": Json::array(diagnostics),
   }
   notification_message("textDocument/publishDiagnostics", Json::object(params))
+}
+
+/// 将 SourceMap 的 1-based 位置安全转换为 LSP 的 0-based 位置。
+fn zero_based(value : Int) -> Int {
+  if value > 0 { value - 1 } else { 0 }
 }
 
 /// 从对象字段取子对象（先解包 Json?）。
@@ -176,8 +187,8 @@ fn initialize_result() -> Json {
     "textDocumentSync": Json::number(2.0),
   }
   let server_info : Map[String, Json] = {
-    "name": Json::string("mb-dsl-compiler"),
-    "version": Json::string("0.9.0"),
+    "name": Json::string(product_name()),
+    "version": Json::string(product_version()),
   }
   let fields : Map[String, Json] = {
     "capabilities": Json::object(capabilities),
@@ -232,12 +243,17 @@ pub fn hover_at(source : String, line : Int, character : Int) -> String {
 
 /// 获取补全候选。
 fn completion_items(prefix : String) -> Array[Json] {
-  let candidates = [
+  let candidates : Array[String] = [
     "let", "fn", "struct", "module", "import", "pub",
     "if", "then", "else", "true", "false",
     "Int", "Bool", "String", "Array",
-    "len", "first", "last",
   ]
+  let builtins = BuiltinTable::new()
+  let mut builtin_index = 0
+  while builtin_index < builtins.count() {
+    candidates.push(builtins.at(builtin_index))
+    builtin_index += 1
+  }
   let result : Array[Json] = []
   for name in candidates {
     if name.has_prefix(prefix) {
@@ -592,8 +608,8 @@ pub fn semantic_tokens_full(source : String) -> Json {
     let type_index = semantic_token_type(token.kind, prev_kind, next_kind, token.text)
     if type_index >= 0 {
       let loc = location_at(source, token.position)
-      let line = if loc.line > 0 { loc.line - 1 } else { 0 }
-      let col = if loc.column > 0 { loc.column - 1 } else { 0 }
+      let line = zero_based(loc.line)
+      let col = zero_based(loc.column)
       let delta_line = line - prev_line
       let delta_start = if delta_line == 0 { col - prev_start } else { col }
       data.push(Json::number(delta_line.to_double()))
@@ -749,14 +765,6 @@ fn single_edit_action(title : String, uri : String, range : Map[String, Json], n
   Json::object(fields)
 }
 
-fn name_from_message(message : String, prefix : String) -> String {
-  if message.length() > prefix.length() && message[0:prefix.length()] == prefix {
-    message[prefix.length():].to_owned()
-  } else {
-    ""
-  }
-}
-
 fn action_for_diagnostic(uri : String, item : Json) -> Json? {
   let d = match json_object(item) {
     Some(value) => value
@@ -774,17 +782,28 @@ fn action_for_diagnostic(uri : String, item : Json) -> Json? {
     Some(value) => value
     None => return None
   }
-  if code == "E001" {
-    let name = name_from_message(message, "undefined variable: ")
+  let diagnostic_code = DiagnosticCode::from_text(code)
+  let structured_name = match object_field(d, "data") {
+    Some(data) => match json_string(data, "suggestedSymbol") {
+      Some(value) => value
+      None => ""
+    }
+    None => ""
+  }
+  let name = if structured_name.length() > 0 {
+    structured_name
+  } else {
+    diagnostic_code.suggested_symbol(message)
+  }
+  if diagnostic_code == DiagnosticCode::undefined_variable() {
     if name.length() > 0 {
       return Some(single_edit_action("Declare variable '" + name + "'", uri, range, "let " + name + " = 0; ", item))
     }
-  } else if code == "E017" {
-    let name = name_from_message(message, "unknown function: ")
+  } else if diagnostic_code == DiagnosticCode::unknown_function() {
     if name.length() > 0 {
       return Some(single_edit_action("Define function '" + name + "'", uri, range, "fn " + name + "() = 0; ", item))
     }
-  } else if code == "W001" {
+  } else if diagnostic_code == DiagnosticCode::zero_literal() {
     return Some(single_edit_action("Replace zero literal with 1", uri, range, "1", item))
   }
   None

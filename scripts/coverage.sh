@@ -5,9 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 COVERAGE_DIR="$ROOT/coverage"
 MOON="${MOON:-moon}"
 if ! command -v "$MOON" >/dev/null 2>&1; then
-  if [ -x "/mnt/e/MoonBit/bin/moon.exe" ]; then
-    MOON="/mnt/e/MoonBit/bin/moon.exe"
-  fi
+  echo "moon not found; set MOON to the moon executable" >&2
+  exit 1
 fi
 
 cd "$ROOT"

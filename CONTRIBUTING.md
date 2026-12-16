@@ -4,7 +4,7 @@
 
 ## 开发环境
 
-- MoonBit CLI（当前 CI 使用 `hustcer/setup-moonbit@v1.22`）
+- MoonBit CLI（当前 CI 使用 `hustcer/setup-moonbit@v1.27`）
 - Bash（用于 `scripts/verify-codegen.sh`）
 
 ## 必做验证
@@ -15,6 +15,7 @@
 moon check
 moon test
 bash scripts/verify-codegen.sh
+bash scripts/verify-version.sh
 bash scripts/verify-lsp.sh
 bash scripts/coverage.sh
 moon bench --no-parallelize
@@ -26,7 +27,7 @@ python scripts/mutation_test.py
 1. `moon check`：0 errors / 0 warnings。
 2. `moon test`：全部通过，无 skipped / flaky 测试。
 3. 生成代码验证脚本通过。
-4. LSP 流式冒烟脚本通过。
+4. 版本一致性校验与 LSP 客户端集成会话通过。
 5. 覆盖率报告生成成功，变异测试得分不低于 80%。
 6. README、架构文档、语言规范和错误码文档与实际实现一致。
 
@@ -92,7 +93,7 @@ Signed-off-by: Your Name <you@example.com>
 ```text
 feat: add array literal support
 fix: correct branch type diagnostic
-docs: synchronize architecture with v0.9.0
+docs: synchronize architecture with v0.9.1
 test: add deterministic property tests
 chore: unify module and CLI version
 ```

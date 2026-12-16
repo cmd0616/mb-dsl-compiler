@@ -53,6 +53,41 @@ pub fn builtin_arity(name : String) -> Int {
   }
 }
 
+/// 内置函数参数类别；各后端负责映射到自身类型表示。
+pub fn builtin_param_category(name : String) -> String {
+  match name {
+    "len" => "unknown"
+    "first" => "array"
+    "last" => "array"
+    "sum_array" => "array"
+    _ => "int"
+  }
+}
+
+/// 内置函数返回值类别；element 表示数组元素类型。
+pub fn builtin_result_category(name : String) -> String {
+  match name {
+    "first" => "element"
+    "last" => "element"
+    _ => "int"
+  }
+}
+
+/// 内置函数对应的 codegen helper；空字符串表示直接调用同名函数。
+pub fn builtin_helper_name(name : String) -> String {
+  match name {
+    "abs" => "mb_abs"
+    "max" => "mb_max"
+    "min" => "mb_min"
+    "sum" => "mb_sum"
+    "sum_array" => "mb_sum_array"
+    "len" => "mb_len_generic"
+    "first" => "mb_first_generic"
+    "last" => "mb_last_generic"
+    _ => ""
+  }
+}
+
 /// 判断名称是否为内置函数。
 pub fn is_builtin(name : String) -> Bool {
   builtin_arity(name) >= 0

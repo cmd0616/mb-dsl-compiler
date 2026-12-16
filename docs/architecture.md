@@ -13,7 +13,7 @@
 3. 结构化诊断 `DiagnosticBag`；
 4. 优化状态与统计。
 
-当前版本为 `0.9.0`。模块版本与 CLI 版本保持一致。
+当前版本为 `0.9.1`。模块版本、CLI、REPL 与 LSP 的 serverInfo 由 `version.mbt` 共同提供，并由 `scripts/verify-version.sh` 校验。
 
 ### 1.1 适用场景
 
@@ -380,9 +380,14 @@ fn main() -> Unit {
 当前验证命令：
 
 ```text
+bash scripts/verify-version.sh
 moon check
 moon test
 bash scripts/verify-codegen.sh
+bash scripts/verify-lsp.sh
+bash scripts/coverage.sh
+moon bench --no-parallelize
+python scripts/mutation_test.py
 ```
 
 测试层次：
@@ -412,7 +417,8 @@ bash scripts/verify-codegen.sh
 
 - `CHANGELOG.md`：版本变更记录；
 - `CONTRIBUTING.md`：贡献与验收流程；
-- `.github/workflows/ci.yml`：check / build / test / 生成代码验证；
+- `.github/workflows/ci.yml`：三平台 check / build / test、生成代码与 LSP 客户端验证、覆盖率、基准和变异测试；
+- `.github/workflows/release.yml`：tag 触发的发布验证与自动 Release；
 - `scripts/verify-codegen.sh`：可重复的代码生成编译验证；
 - `docs/error-codes.md`：稳定诊断码目录；
 - `docs/language-spec-v1.md`：语言规范；
@@ -423,12 +429,12 @@ bash scripts/verify-codegen.sh
 
 ## 10. 已知边界
 
-1. 支持用户自定义泛型函数 `fn name[T](...)`，类型变量在检查中与任意类型兼容；调用点特化尚未实现，返回注解不做实参绑定校验；
+1. 支持用户自定义泛型函数 `fn name[T](...)`，调用点按实参类型特化返回类型；
 2. `Unknown` 仅保留给未注解参数、前向引用和空数组元素，显式注解使用严格兼容；
-3. 模块系统支持 `module` / `import` / `pub` 与依赖排序，但不强制可见性、也没有包管理；合并后各模块共享单一名字空间；
+3. 模块系统支持 `module` / `import` / `pub` 与依赖排序，并强制跨模块可见性（缺少 `import` 或非 `pub` 会产生 `E039`）；没有包管理，合并后各模块共享单一名字空间；
 4. REPL 已实现（持久变量/函数、`:help`/`:env`/`:type` 等命令）；LSP 已实现流式诊断/hover/动态补全/真实定义跳转，但为全量文档同步且符号解析限当前文档；编辑器须用编译产物而非 `moon run`；没有增量编译；
 5. 代码生成目标是 MoonBit 源码，不生成机器码或 wasm；
-6. 性能基准是 CLI 级粗粒度基线，不是微基准。
+6. 性能观测同时包含原生微基准与 CLI 级粗粒度基线；基准输出在 CI 中归档，仅作趋势参考。
 
 这些边界是项目定位的一部分，不影响当前 DSL 前端闭环。
 

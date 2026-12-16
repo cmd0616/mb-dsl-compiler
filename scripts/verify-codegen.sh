@@ -16,14 +16,8 @@ trap 'rm -rf "$TMP_DIR"' EXIT
 
 MOON="${MOON:-moon}"
 if ! command -v "$MOON" >/dev/null 2>&1; then
-  if [ -x "/mnt/e/MoonBit/bin/moon.exe" ]; then
-    MOON="/mnt/e/MoonBit/bin/moon.exe"
-  elif [ -x "/e/MoonBit/bin/moon.exe" ]; then
-    MOON="/e/MoonBit/bin/moon.exe"
-  else
-    echo "moon not found; set MOON to the moon executable" >&2
-    exit 1
-  fi
+  echo "moon not found; set MOON to the moon executable" >&2
+  exit 1
 fi
 
 printf 'pkgtype(kind: "executable")\n' > "$TMP_DIR/moon.pkg"

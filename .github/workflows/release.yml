@@ -21,14 +21,17 @@ jobs:
         uses: hustcer/setup-moonbit@v1.27
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Verify version metadata
+        shell: bash
+        run: bash scripts/verify-version.sh
       - name: Check
         run: moon check
       - name: Test
         run: moon test
-      - name: Verify generated code
+      - name: Verify generated code compiles
         shell: bash
         run: bash scripts/verify-codegen.sh
-      - name: Verify LSP streaming
+      - name: Verify LSP client integration session
         shell: bash
         run: bash scripts/verify-lsp.sh
       - name: Verify tag matches project version

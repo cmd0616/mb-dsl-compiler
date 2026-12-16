@@ -262,7 +262,7 @@ pub fn parse_cli(args : Array[String]) -> CliRequest? {
 
 /// 帮助文本。
 pub fn help_text() -> String {
-  "mb-dsl-compiler - small expression DSL compiler\n\n" +
+  product_name() + " - small expression DSL compiler\n\n" +
   "Usage:\n" +
   "  moon run cmd/main -- [command] [expression] [options]\n" +
   "  moon run cmd/main -- build <source-dir> [entry-module] [options]\n\n" +
@@ -284,7 +284,7 @@ pub fn help_text() -> String {
 
 /// 版本文本。
 pub fn version_text() -> String {
-  "mb-dsl-compiler 0.9.0\n"
+  product_version_text()
 }
 
 /// 请求摘要。

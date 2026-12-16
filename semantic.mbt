@@ -144,7 +144,7 @@ pub fn SemanticReport::at(self : SemanticReport, index : Int) -> SemanticIssue {
   if index >= 0 && index < self.issues.length() {
     self.issues[index]
   } else {
-    SemanticIssue::new("E999", "index out of range", -1)
+    SemanticIssue::new(DiagnosticCode::internal().text(), "index out of range", -1)
   }
 }
 
@@ -289,7 +289,7 @@ fn check_operands(
   if !lhs.compatible(expected) {
     report_issue(
       report,
-      "E101",
+      DiagnosticCode::type_mismatch_lhs().text(),
       "operator '" + op + "' expects " + expected.name() + " lhs, got " + lhs.name(),
       statement,
     )
@@ -297,7 +297,7 @@ fn check_operands(
   if !rhs.compatible(expected) {
     report_issue(
       report,
-      "E102",
+      DiagnosticCode::type_mismatch_rhs().text(),
       "operator '" + op + "' expects " + expected.name() + " rhs, got " + rhs.name(),
       statement,
     )
@@ -306,17 +306,15 @@ fn check_operands(
 
 fn check_const_zero(expr : Expr, report : SemanticReport, statement : Int) -> Unit {
   match expr {
-    Num(0) => report_issue(report, "E103", "division by zero", statement)
+    Num(0) => report_issue(report, DiagnosticCode::division_by_zero().text(), "division by zero", statement)
     _ => ()
   }
 }
 
 fn builtin_param_type(name : String, _index : Int) -> SemanticType {
-  match name {
-    "len" => SUnknown
-    "first" => SArray(SUnknown)
-    "last" => SArray(SUnknown)
-    "sum_array" => SArray(SUnknown)
+  match builtin_param_category(name) {
+    "unknown" => SUnknown
+    "array" => SArray(SUnknown)
     _ => SInt
   }
 }
@@ -353,7 +351,7 @@ fn infer_array(
     } else if !ty.compatible(element_type) {
       report_issue(
         report,
-        "E022",
+        DiagnosticCode::array_element_mismatch().text(),
         "array elements have incompatible types: " + element_type.name() + " and " + ty.name(),
         statement,
       )
@@ -423,7 +421,7 @@ fn infer_call(
   let params = funcs.params(name)
   let builtin_arity = builtin_arity(name)
   if params == None && builtin_arity < 0 {
-    report_issue(report, "E017", "unknown function: " + name, statement)
+    report_issue(report, DiagnosticCode::unknown_function().text(), "unknown function: " + name, statement)
     return SUnknown
   }
   let expected_count = match params {
@@ -433,7 +431,7 @@ fn infer_call(
   if expected_count != args.length() {
     report_issue(
       report,
-      "E018",
+      DiagnosticCode::call_arity_mismatch().text(),
       "function '" + name + "' expects " + expected_count.to_string() +
         " arguments, got " + args.length().to_string(),
       statement,
@@ -449,7 +447,7 @@ fn infer_call(
     if !arg_types[i].compatible(expected) {
       report_issue(
         report,
-        if i == 0 { "E101" } else { "E102" },
+        if i == 0 { DiagnosticCode::type_mismatch_lhs().text() } else { DiagnosticCode::type_mismatch_rhs().text() },
         "function '" + name + "' argument " + (i + 1).to_string() +
           " expects " + expected.name() + ", got " + arg_types[i].name(),
         statement,
@@ -489,7 +487,7 @@ fn infer(
       match env.get(name) {
         Some(ty) => ty
         None => {
-          report_issue(report, "E001", "undefined variable: " + name, statement)
+          report_issue(report, DiagnosticCode::undefined_variable().text(), "undefined variable: " + name, statement)
           SUnknown
         }
       }
@@ -514,7 +512,7 @@ fn infer(
       if !ct.compatible(SBool) {
         report_issue(
           report,
-          "E104",
+          DiagnosticCode::invalid_condition().text(),
           "if condition expects Bool, got " + ct.name(),
           statement,
         )
@@ -524,7 +522,7 @@ fn infer(
       if !tt.compatible(et) {
         report_issue(
           report,
-          "E105",
+          DiagnosticCode::branch_type_mismatch().text(),
           "if branches have different types: " + tt.name() + " and " + et.name(),
           statement,
         )
@@ -534,13 +532,13 @@ fn infer(
     Call(name, args) => infer_call(name, args, env, funcs, report, statement)
     StructLit(name, fields) => {
       if !env.has_struct(name) {
-        report_issue(report, "E035", "unknown struct type: " + name, statement)
+        report_issue(report, DiagnosticCode::unknown_struct().text(), "unknown struct type: " + name, statement)
       } else {
         for field in fields {
           match env.field_type(name, field.0) {
             None => report_issue(
               report,
-              "E036",
+              DiagnosticCode::unknown_field().text(),
               "unknown field '" + field.0 + "' in struct " + name,
               statement,
             )
@@ -559,7 +557,7 @@ fn infer(
             None => {
               report_issue(
                 report,
-                "E036",
+                DiagnosticCode::unknown_field().text(),
                 "unknown field '" + field + "' in struct " + name,
                 statement,
               )
@@ -568,7 +566,7 @@ fn infer(
           }
         }
         _ => {
-          report_issue(report, "E037", "field access requires a struct value", statement)
+          report_issue(report, DiagnosticCode::invalid_field_access().text(), "field access requires a struct value", statement)
           SUnknown
         }
       }
@@ -577,7 +575,7 @@ fn infer(
 }
 
 fn builtin_result_type(name : String, arg_types : Array[SemanticType]) -> SemanticType {
-  if name == "first" || name == "last" {
+  if builtin_result_category(name) == "element" {
     if arg_types.length() > 0 {
       match arg_types[0] {
         SArray(element) => element
@@ -644,7 +642,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
         if annotation != TypeAnn::unknown() && !inferred.strict_compatible(expected) {
           report_issue(
             report,
-            "E021",
+            DiagnosticCode::annotation_mismatch().text(),
             "annotation for '" + name + "' expects " + expected.name() +
               ", got " + inferred.name(),
             statement,
@@ -676,7 +674,7 @@ pub fn semantic_check(stmts : Array[Stmt]) -> SemanticReport {
         if return_type != TypeAnn::unknown() && !inferred.strict_compatible(expected) {
           report_issue(
             report,
-            "E024",
+            DiagnosticCode::return_annotation_mismatch().text(),
             "function '" + name + "' expects return type " + expected.name() +
               ", got " + inferred.name(),
             statement,

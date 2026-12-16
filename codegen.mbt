@@ -123,23 +123,11 @@ fn helper_name_for_call(
   args : Array[Expr],
   types : Map[String, String],
 ) -> String? {
-  match name {
-    "abs" => Some("mb_abs")
-    "max" => Some("mb_max")
-    "min" => Some("mb_min")
-    "sum" => Some("mb_sum")
-    "sum_array" => Some("mb_sum_array")
-    "len" => {
-      if args.length() > 0 && infer_codegen_type(args[0], types) == "String" {
-        Some("mb_len_string")
-      } else {
-        Some("mb_len_generic")
-      }
-    }
-    "first" => Some("mb_first_generic")
-    "last" => Some("mb_last_generic")
-    _ => None
+  if name == "len" && args.length() > 0 && infer_codegen_type(args[0], types) == "String" {
+    return Some("mb_len_string")
   }
+  let helper = builtin_helper_name(name)
+  if helper.length() > 0 { Some(helper) } else { None }
 }
 
 fn gen_call(name : String, args : Array[Expr], types : Map[String, String]) -> String {

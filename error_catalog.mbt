@@ -314,6 +314,69 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
   }
 }
 
+/// 诊断码符号名，用于目录渲染。
+pub fn DiagnosticCode::code_name(self : DiagnosticCode) -> String {
+  match self {
+    EmptySource => "EMPTY_SOURCE"
+    UndefinedVariable => "UNDEFINED_VARIABLE"
+    UnknownCharacter => "UNKNOWN_CHARACTER"
+    UnmatchedParenthesis => "UNMATCHED_PARENTHESIS"
+    ZeroLiteral => "ZERO_LITERAL"
+    DivisionOperation => "DIVISION_OPERATION"
+    ExpectedExpression => "EXPECTED_EXPRESSION"
+    ExpectedSemicolon => "EXPECTED_SEMICOLON"
+    UnexpectedToken => "UNEXPECTED_TOKEN"
+    ExpectedIdentifier => "EXPECTED_IDENTIFIER"
+    ExpectedAssign => "EXPECTED_ASSIGN"
+    ExpectedThen => "EXPECTED_THEN"
+    ExpectedElse => "EXPECTED_ELSE"
+    TypeMismatchLhs => "TYPE_MISMATCH_LHS"
+    TypeMismatchRhs => "TYPE_MISMATCH_RHS"
+    DivisionByZero => "DIVISION_BY_ZERO"
+    InvalidCondition => "INVALID_CONDITION"
+    BranchTypeMismatch => "BRANCH_TYPE_MISMATCH"
+    UnknownOperator => "UNKNOWN_OPERATOR"
+    UnknownFunction => "UNKNOWN_FUNCTION"
+    CallArityMismatch => "CALL_ARITY_MISMATCH"
+    CallDepthExceeded => "CALL_DEPTH_EXCEEDED"
+    UnknownTypeAnnotation => "UNKNOWN_TYPE_ANNOTATION"
+    AnnotationMismatch => "ANNOTATION_MISMATCH"
+    ArrayElementMismatch => "ARRAY_ELEMENT_MISMATCH"
+    UnmatchedBracket => "UNMATCHED_BRACKET"
+    ReturnAnnotationMismatch => "RETURN_ANNOTATION_MISMATCH"
+    InvalidPub => "INVALID_PUB"
+    ExpectedModuleName => "EXPECTED_MODULE_NAME"
+    ExpectedImportName => "EXPECTED_IMPORT_NAME"
+    DuplicateModule => "DUPLICATE_MODULE"
+    UnknownImport => "UNKNOWN_IMPORT"
+    CircularImport => "CIRCULAR_IMPORT"
+    EntryNotFound => "ENTRY_NOT_FOUND"
+    StructSyntax => "STRUCT_SYNTAX"
+    UnknownStruct => "UNKNOWN_STRUCT"
+    UnknownField => "UNKNOWN_FIELD"
+    InvalidFieldAccess => "INVALID_FIELD_ACCESS"
+    GenericSyntax => "GENERIC_SYNTAX"
+    InvisibleName => "INVISIBLE_NAME"
+    Internal => "INTERNAL"
+  }
+}
+
+/// 从诊断消息中提取可快速修复的符号名；未知格式返回空字符串。
+pub fn DiagnosticCode::suggested_symbol(self : DiagnosticCode, message : String) -> String {
+  if self != UndefinedVariable && self != UnknownFunction {
+    return ""
+  }
+  let prefix = if self == UndefinedVariable {
+    "undefined variable: "
+  } else {
+    "unknown function: "
+  }
+  if !message.has_prefix(prefix) {
+    return ""
+  }
+  message[prefix.length():].to_owned()
+}
+
 /// 诊断码默认级别。
 pub fn DiagnosticCode::severity(self : DiagnosticCode) -> Severity {
   match self {
@@ -414,6 +477,7 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E037" => InvalidFieldAccess
     "E038" => GenericSyntax
     "E039" => InvisibleName
+    "E999" => Internal
     _ => Internal
   }
 }
@@ -423,47 +487,17 @@ pub fn lookup_diagnostic_code(text : String) -> DiagnosticCode {
   DiagnosticCode::from_text(text)
 }
 
-/// 渲染错误码目录。
+/// 渲染错误码目录，直接从枚举、文本和说明生成，避免第四份手工目录。
 pub fn render_diagnostic_catalog() -> String {
-  "E000  EMPTY_SOURCE         source contains no meaningful token\n" +
-  "E001  UNDEFINED_VARIABLE   variable is used before definition\n" +
-  "E002  UNKNOWN_CHARACTER    character is not supported by the language\n" +
-  "E003  UNMATCHED_PARENTHESIS parenthesis is unmatched\n" +
-  "W001  ZERO_LITERAL         zero literal may be intentional\n" +
-  "I001  DIVISION_OPERATION   division operation is used\n" +
-  "E010  EXPECTED_EXPRESSION  expected an expression\n" +
-  "E011  EXPECTED_SEMICOLON  expected ';' between statements\n" +
-  "E012  UNEXPECTED_TOKEN     unexpected token\n" +
-  "E013  EXPECTED_IDENTIFIER  expected identifier after 'let'\n" +
-  "E014  EXPECTED_ASSIGN      expected '=' after variable name\n" +
-  "E015  EXPECTED_THEN        expected 'then' in if expression\n" +
-  "E016  EXPECTED_ELSE        expected 'else' in if expression\n" +
-  "E017  UNKNOWN_FUNCTION     called function is not defined\n" +
-  "E018  CALL_ARITY_MISMATCH  call argument count does not match function arity\n" +
-  "E019  CALL_DEPTH_EXCEEDED  function call depth exceeded the configured limit\n" +
-  "E020  UNKNOWN_TYPE         type annotation is not recognized\n" +
-  "E021  ANNOTATION_MISMATCH  value type does not match the declared annotation\n" +
-  "E022  ARRAY_ELEMENT_TYPE   array elements must have compatible types\n" +
-  "E023  UNMATCHED_BRACKET    array bracket is unmatched\n" +
-  "E024  RETURN_TYPE_MISMATCH function body does not match return annotation\n" +
-  "E025  INVALID_PUB          'pub' must precede a function or let declaration\n" +
-  "E026  EXPECTED_MODULE_NAME expected module name after 'module'\n" +
-  "E027  EXPECTED_IMPORT_NAME expected module name after 'import'\n" +
-  "E030  DUPLICATE_MODULE     duplicate module name\n" +
-  "E031  UNKNOWN_IMPORT       imported module is not found\n" +
-  "E032  CIRCULAR_IMPORT      module dependency contains a cycle\n" +
-  "E033  ENTRY_NOT_FOUND      entry module is not found\n" +
-  "E034  STRUCT_SYNTAX        invalid struct declaration or literal syntax\n" +
-  "E035  UNKNOWN_STRUCT       struct type is not declared\n" +
-  "E036  UNKNOWN_FIELD        field does not exist on the struct type\n" +
-  "E037  INVALID_FIELD_ACCESS field access requires a struct value\n" +
-  "E038  GENERIC_SYNTAX       invalid generic type parameter syntax\n" +
-  "E039  INVISIBLE_NAME       cross-module reference requires import and pub\n" +
-  "E101  TYPE_MISMATCH_LHS    left operand has an incompatible type\n" +
-  "E102  TYPE_MISMATCH_RHS    right operand has an incompatible type\n" +
-  "E103  DIVISION_BY_ZERO     division by zero\n" +
-  "E104  INVALID_CONDITION    if condition must be Bool\n" +
-  "E105  BRANCH_TYPE_MISMATCH if branches must have the same type\n" +
-  "E106  UNKNOWN_OPERATOR     unknown operator\n" +
-  "E999  INTERNAL             unclassified diagnostic\n"
+  let mut out = ""
+  for code in DiagnosticCode::all() {
+    let name = code.code_name()
+    let mut padding = 22 - name.length()
+    while padding > 0 {
+      out = out + " "
+      padding -= 1
+    }
+    out = out + code.text() + "  " + name + " " + code.description() + "\n"
+  }
+  out
 }

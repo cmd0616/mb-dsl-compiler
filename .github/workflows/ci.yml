@@ -26,6 +26,10 @@ jobs:
       - name: Show MoonBit version
         run: moon version --all
 
+      - name: Verify version metadata
+        shell: bash
+        run: bash scripts/verify-version.sh
+
       - name: Check
         run: moon check
 
@@ -39,7 +43,7 @@ jobs:
         shell: bash
         run: bash scripts/verify-codegen.sh
 
-      - name: Verify LSP protocol smoke test
+      - name: Verify LSP client integration session
         shell: bash
         run: bash scripts/verify-lsp.sh
 

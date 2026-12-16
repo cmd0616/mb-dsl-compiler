@@ -1,5 +1,26 @@
 // mb-dsl-compiler 单元测试
 
+test "语义类型：未知类型判定不会被反向比较破坏" {
+  assert_eq(@mb-dsl-compiler.SemanticType::unknown().is_unknown(), true)
+  assert_eq(@mb-dsl-compiler.SemanticType::int_type().is_unknown(), false)
+}
+
+test "语义报告：越界索引返回内部诊断" {
+  let report = @mb-dsl-compiler.semantic_check(@mb-dsl-compiler.parse("let x = 1"))
+  assert_eq(report.at(-1).to_text().contains("E999"), true)
+  assert_eq(report.at(report.len()).to_text().contains("E999"), true)
+}
+
+test "模块图：越界索引返回空编译单元" {
+  let empty : Array[@mb-dsl-compiler.Stmt] = []
+  let graph = @mb-dsl-compiler.ModuleGraph::new(
+    [@mb-dsl-compiler.ModuleUnit::new("", "", @mb-dsl-compiler.Program::new(empty))],
+    @mb-dsl-compiler.DiagnosticBag::new(),
+  )
+  assert_eq(graph.unit_at(-1).name, "")
+  assert_eq(graph.unit_at(graph.len()).name, "")
+}
+
 test "词法分析：数字与标识符" {
   let tokens = @mb-dsl-compiler.tokenize("123 abc")
   assert_eq(tokens.length(), 3)

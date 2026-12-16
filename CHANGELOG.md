@@ -4,6 +4,29 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [0.9.1] - 2026-12-17
+
+### Changed
+
+- Product name and version now come from `version.mbt`; `scripts/verify-version.sh` validates them against `moon.mod` in CI and Release workflows.
+- Production diagnostic emission now uses `DiagnosticCode` constructors instead of duplicated string literals, and the catalog renderer is generated from the enum.
+- Builtin parameter/result categories and codegen helper names are centralized in `builtin.mbt`; LSP completion candidates now come from `BuiltinTable`.
+- Mutation testing samples every operator per target file instead of only the first operator; the broader suite reports 19 mutants with a 100% score.
+- CI and Release scripts no longer contain local MoonBit installation paths; callers provide the `MOON` executable when it is not on `PATH`.
+- Documentation, templates, and benchmark baseline references synchronized with `v0.9.1`.
+
+### Fixed
+
+- Parser syntax errors no longer reuse `E018 CALL_ARITY_MISMATCH`; missing delimiters now use `E003`, `E012`, or `E023`.
+- `textDocument/publishDiagnostics` includes a structured `data.suggestedSymbol` hint, so code actions no longer infer symbol names from human-readable messages.
+- Mutation script no longer lets one operator occupy all samples for a file.
+- Version literals in CLI, REPL, LSP, and LSP verification script replaced with shared/dynamic values.
+
+### Added
+
+- Boundary tests for semantic type unknown-check, semantic report out-of-range access, module graph out-of-range access, declaration lookup with wrong keyword, and standards-compliant diagnostic ranges.
+- `scripts/verify-version.sh` for release-blocking version consistency checks.
+
 ## [0.9.0] - 2026-12-16
 
 ### Added
