@@ -14,13 +14,23 @@ moon bench --no-parallelize
 
 | 用例 | 观测对象 | 本地参考（native/release） |
 |---|---|---|
-| `bench: tokenize + parse small program` | 词法与递归下降解析 | 约 3.88 µs |
-| `bench: full compile small program` | 解析 → 检查 → 求值 → 代码生成 | 约 14.16 µs |
-| `bench: lint generic function` | 泛型函数语义检查 | 约 14.22 µs |
-| `bench: semantic tokens generation` | 全量语义 token 编码 | 约 17.18 µs |
-| `bench: json rpc round trip` | JSON-RPC 请求解析与响应构造 | 约 2.24 µs |
+| `bench: tokenize + parse small program` | 词法与递归下降解析 | 约 3.34 µs |
+| `bench: full compile small program` | 解析 → 检查 → 求值 → 代码生成 | 约 14.67 µs |
+| `bench: lint generic function` | 泛型函数语义检查 | 约 13.97 µs |
+| `bench: semantic tokens generation` | 全量语义 token 编码 | 约 17.60 µs |
+| `bench: json rpc round trip` | JSON-RPC 请求解析与响应构造 | 约 2.33 µs |
 
 数据来自本地 Windows / native release 环境，仅作趋势基线；CI 在不同 runner 上运行，数值会有波动，因此不设置硬性性能门禁。
+
+## 回归基线
+
+`v0.9.0` 的基线编号为 `native-windows-v0.9.0`，采集命令是 `moon bench --no-parallelize`，平台为 Windows / native release。回归判定采用同平台、同命令的相对比较：
+
+- **绿色**：均值相对基线下降或增加不超过 20%。
+- **黄色**：增加 20% 至 50%，应在 PR 中说明原因，并结合多次运行结果判断是否噪声。
+- **红色**：增加超过 50%，或任一用例在非同平台环境下相对基线增加超过 2 倍，需要性能审查。
+
+CI 会在 Ubuntu 上执行同一组基准并把输出归档为 `benchmark-report`，用于观察长期趋势；由于 runner 硬件差异，不把跨平台绝对值作为硬性门禁。
 
 ## CLI 粗粒度基线
 

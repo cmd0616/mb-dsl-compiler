@@ -141,12 +141,12 @@ let code = generate_source("let x = 1 + 2")
 
 ```powershell
 moon check                       # 0 errors, 0 warnings
-moon test                        # 123 tests passed
+moon test                        # 125 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
-bash scripts/verify-lsp.sh       # streaming LSP protocol smoke test
+bash scripts/verify-lsp.sh       # LSP client integration session
 bash scripts/coverage.sh         # coverage summary + HTML report
 moon bench --no-parallelize      # 5 native benchmarks
-python scripts/mutation_test.py  # mutation score (currently 90%)
+python scripts/mutation_test.py  # mutation score (currently 100%)
 ```
 
 ## 技术深度

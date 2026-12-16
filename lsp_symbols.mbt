@@ -190,3 +190,8 @@ pub fn filter_symbols(symbols : Array[Symbol], prefix : String) -> Array[Symbol]
   }
   result
 }
+
+test "符号定位：未找到声明名时返回 -1" {
+  let tokens = tokenize("let x = 1")
+  assert_eq(declaration_position(tokens, KwFn, "missing"), -1)
+}

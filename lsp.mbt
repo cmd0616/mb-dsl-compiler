@@ -107,8 +107,12 @@ fn diagnostic_json(source : String, diagnostic : Diagnostic) -> Json {
   } else {
     start
   }
+  let diagnostic_range : Map[String, Json] = {
+    "start": start,
+    "end": end,
+  }
   let fields : Map[String, Json] = {
-    "range": Json::array([start, end]),
+    "range": Json::object(diagnostic_range),
     "severity": Json::number(severity.to_double()),
     "code": Json::string(diagnostic.code),
     "source": Json::string("mb-dsl"),

@@ -100,6 +100,11 @@ test "LSP：服务器初始化与关闭" {
   assert_eq(exit.should_exit, true)
 }
 
+test "LSP：诊断 range 使用标准 start/end 对象" {
+  let message = @mb-dsl-compiler.publish_diagnostics("file:///diag.dsl", "missing")
+  assert_eq(message.contains("\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}"), true)
+}
+
 test "LSP：文档打开与诊断发布" {
   let server = @mb-dsl-compiler.LspServer::new()
   let text_doc : Map[String, Json] = {
