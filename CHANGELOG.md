@@ -4,6 +4,13 @@ All notable changes to `mb-dsl-compiler` are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project follows semantic versioning.
 
+## [Unreleased]
+
+### Changed
+
+- All user-facing Markdown documentation is now written in English.
+- The README introduction no longer includes a separate technical-depth section; detailed implementation notes remain in `docs/architecture.md`.
+
 ## [0.9.1] - 2026-12-17
 
 ### Changed

@@ -1,78 +1,78 @@
-# 诊断码目录
+# Diagnostic Code Catalog
 
-诊断码是 `mb-dsl-compiler` 对外稳定契约的一部分。调用方应优先按码判断，而不是按消息文本判断。
+Diagnostic codes are part of the stable public contract of `mb-dsl-compiler`. Callers should branch on codes rather than message text.
 
-## 错误码
+## Error codes
 
-| Code | 名称 | 级别 | 含义 | 处理建议 |
+| Code | Name | Severity | Meaning | Suggested action |
 |---|---|---|---|---|
-| `E000` | `EMPTY_SOURCE` | Error | 源码没有有效 token | 检查输入是否为空 |
-| `E001` | `UNDEFINED_VARIABLE` | Error | 使用未定义变量 | 在使用前添加 `let` 绑定 |
-| `E002` | `UNKNOWN_CHARACTER` | Error | 出现语言不支持的字符 | 检查非法字符或添加语法支持 |
-| `E003` | `UNMATCHED_PARENTHESIS` | Error | 括号不匹配或未闭合 | 检查 `(` 与 `)` 是否成对 |
-| `E010` | `EXPECTED_EXPRESSION` | Error | 期望表达式 | 检查运算符右侧或语句主体 |
-| `E011` | `EXPECTED_SEMICOLON` | Error | 语句间缺少分号 | 在语句之间添加 `;` |
-| `E012` | `UNEXPECTED_TOKEN` | Error | 非预期 token | 检查当前位置语法 |
-| `E013` | `EXPECTED_IDENTIFIER` | Error | `let` 后缺少标识符 | 写成 `let name = ...` |
-| `E014` | `EXPECTED_ASSIGN` | Error | 变量名后缺少赋值号 | 补上 `=` |
-| `E015` | `EXPECTED_THEN` | Error | `if` 缺少 `then` | 补上 `then` 分支 |
-| `E016` | `EXPECTED_ELSE` | Error | `if` 缺少 `else` | 补上 `else` 分支 |
-| `E017` | `UNKNOWN_FUNCTION` | Error | 调用了未定义函数 | 先定义函数或改用内置函数 |
-| `E018` | `CALL_ARITY_MISMATCH` | Error | 调用参数数量不匹配 | 检查形参与实参数量 |
-| `E019` | `CALL_DEPTH_EXCEEDED` | Error | 函数递归深度超过 32 层 | 消除递归或改写为迭代表达式 |
-| `E020` | `UNKNOWN_TYPE` | Error | 类型注解无法识别 | 使用 `Int` / `Bool` / `String` / `Array` |
-| `E021` | `ANNOTATION_MISMATCH` | Error | 值与类型注解不匹配 | 调整注解或初始值类型 |
-| `E022` | `ARRAY_ELEMENT_TYPE` | Error | 数组元素类型不一致 | 让所有元素类型兼容 |
-| `E023` | `UNMATCHED_BRACKET` | Error | 数组括号不匹配 | 检查 `[` 与 `]` 是否成对 |
-| `E024` | `RETURN_TYPE_MISMATCH` | Error | 函数体类型与返回注解不匹配 | 调整返回注解或函数体类型 |
-| `E025` | `INVALID_PUB` | Error | `pub` 未出现在函数或 let 声明前 | 将 `pub` 移到声明之前 |
-| `E026` | `EXPECTED_MODULE_NAME` | Error | `module` 后缺少模块名 | 补充合法标识符作为模块名 |
-| `E027` | `EXPECTED_IMPORT_NAME` | Error | `import` 后缺少模块名 | 补充要导入的模块名 |
-| `E030` | `DUPLICATE_MODULE` | Error | 多个文件声明了相同模块名 | 保证模块名唯一 |
-| `E031` | `UNKNOWN_IMPORT` | Error | 导入的模块不存在 | 检查模块名或添加对应源文件 |
-| `E032` | `CIRCULAR_IMPORT` | Error | 模块依赖形成环 | 打断循环依赖 |
-| `E033` | `ENTRY_NOT_FOUND` | Error | 指定的入口模块不存在 | 检查入口名或模块声明 |
-| `E034` | `STRUCT_SYNTAX` | Error | struct 声明或字面量语法错误 | 检查 struct 声明与构造格式 |
-| `E035` | `UNKNOWN_STRUCT` | Error | 使用了未声明的结构体类型 | 先声明 struct 或修正类型名 |
-| `E036` | `UNKNOWN_FIELD` | Error | 字段在结构体类型中不存在 | 检查字段名与 struct 声明 |
-| `E037` | `INVALID_FIELD_ACCESS` | Error | 字段访问的对象不是结构体值 | 对结构体值使用 `.` 访问字段 |
-| `E038` | `GENERIC_SYNTAX` | Error | 泛型类型参数语法错误 | 检查 `[T, U]` 参数列表格式 |
-| `E039` | `INVISIBLE_NAME` | Error | 跨模块引用了未导入或未 pub 的名字 | `import` 定义模块并将声明标记为 `pub` |
-| `E101` | `TYPE_MISMATCH_LHS` | Error | 左操作数类型不匹配 | 使用 `Int` 左操作数 |
-| `E102` | `TYPE_MISMATCH_RHS` | Error | 右操作数类型不匹配 | 使用 `Int` 右操作数 |
-| `E103` | `DIVISION_BY_ZERO` | Error | 除数为零 | 确保除数不为零 |
-| `E104` | `INVALID_CONDITION` | Error | `if` 条件不是 `Bool` | 使用比较表达式作为条件 |
-| `E105` | `BRANCH_TYPE_MISMATCH` | Error | `if` 分支类型不一致 | 让两个分支返回相同类型 |
-| `E106` | `UNKNOWN_OPERATOR` | Error | 未知运算符 | 使用 `+ - * / > <` |
-| `E999` | `INTERNAL` | Error | 未分类诊断 | 通常表示实现缺陷 |
+| `E000` | `EMPTY_SOURCE` | Error | The source contains no valid tokens | Check whether the input is empty |
+| `E001` | `UNDEFINED_VARIABLE` | Error | A variable is used before being defined | Add a `let` binding before the use |
+| `E002` | `UNKNOWN_CHARACTER` | Error | The language does not support a character | Remove the invalid character or add syntax support |
+| `E003` | `UNMATCHED_PARENTHESIS` | Error | Parentheses are unmatched or unclosed | Check that `(` and `)` are paired |
+| `E010` | `EXPECTED_EXPRESSION` | Error | An expression was expected | Check the right-hand side of an operator or a statement body |
+| `E011` | `EXPECTED_SEMICOLON` | Error | A semicolon is missing between statements | Add `;` between statements |
+| `E012` | `UNEXPECTED_TOKEN` | Error | Unexpected token | Check the syntax at the current position |
+| `E013` | `EXPECTED_IDENTIFIER` | Error | Missing identifier after `let` | Use `let name = ...` |
+| `E014` | `EXPECTED_ASSIGN` | Error | Missing assignment after a variable name | Add `=` |
+| `E015` | `EXPECTED_THEN` | Error | `if` is missing `then` | Add the `then` branch |
+| `E016` | `EXPECTED_ELSE` | Error | `if` is missing `else` | Add the `else` branch |
+| `E017` | `UNKNOWN_FUNCTION` | Error | A call targets an undefined function | Define the function first or use a builtin |
+| `E018` | `CALL_ARITY_MISMATCH` | Error | The number of call arguments is wrong | Check the number of parameters and arguments |
+| `E019` | `CALL_DEPTH_EXCEEDED` | Error | Function recursion exceeded 32 levels | Remove recursion or rewrite as an iterative expression |
+| `E020` | `UNKNOWN_TYPE` | Error | The type annotation is not recognized | Use `Int` / `Bool` / `String` / `Array` |
+| `E021` | `ANNOTATION_MISMATCH` | Error | The value does not match its type annotation | Adjust the annotation or initial value type |
+| `E022` | `ARRAY_ELEMENT_TYPE` | Error | Array element types are inconsistent | Make all element types compatible |
+| `E023` | `UNMATCHED_BRACKET` | Error | Array brackets are unmatched | Check that `[` and `]` are paired |
+| `E024` | `RETURN_TYPE_MISMATCH` | Error | The function body does not match the return annotation | Adjust the return annotation or function body type |
+| `E025` | `INVALID_PUB` | Error | `pub` does not precede a function or let declaration | Move `pub` before the declaration |
+| `E026` | `EXPECTED_MODULE_NAME` | Error | Missing module name after `module` | Provide a valid identifier as the module name |
+| `E027` | `EXPECTED_IMPORT_NAME` | Error | Missing module name after `import` | Provide the module name to import |
+| `E030` | `DUPLICATE_MODULE` | Error | Multiple files declare the same module name | Keep module names unique |
+| `E031` | `UNKNOWN_IMPORT` | Error | The imported module does not exist | Check the module name or add the source file |
+| `E032` | `CIRCULAR_IMPORT` | Error | Module dependencies form a cycle | Break the circular dependency |
+| `E033` | `ENTRY_NOT_FOUND` | Error | The requested entry module does not exist | Check the entry name or module declaration |
+| `E034` | `STRUCT_SYNTAX` | Error | Invalid struct declaration or literal syntax | Check the struct declaration and construction format |
+| `E035` | `UNKNOWN_STRUCT` | Error | A struct type was used before declaration | Declare the struct or fix the type name |
+| `E036` | `UNKNOWN_FIELD` | Error | The field does not exist on the struct type | Check the field name and struct declaration |
+| `E037` | `INVALID_FIELD_ACCESS` | Error | The receiver of a field access is not a struct value | Use `.` only on struct values |
+| `E038` | `GENERIC_SYNTAX` | Error | Invalid generic type parameter syntax | Check the `[T, U]` parameter list |
+| `E039` | `INVISIBLE_NAME` | Error | Cross-module reference to a name that was not imported or not marked `pub` | Import the defining module and mark the declaration as `pub` |
+| `E101` | `TYPE_MISMATCH_LHS` | Error | The left operand has the wrong type | Use an `Int` left operand |
+| `E102` | `TYPE_MISMATCH_RHS` | Error | The right operand has the wrong type | Use an `Int` right operand |
+| `E103` | `DIVISION_BY_ZERO` | Error | The divisor is zero | Ensure the divisor is non-zero |
+| `E104` | `INVALID_CONDITION` | Error | The `if` condition is not `Bool` | Use a comparison expression as the condition |
+| `E105` | `BRANCH_TYPE_MISMATCH` | Error | `if` branches have different types | Make both branches return the same type |
+| `E106` | `UNKNOWN_OPERATOR` | Error | Unknown operator | Use `+ - * / > <` |
+| `E999` | `INTERNAL` | Error | Unclassified diagnostic | Usually indicates an implementation defect |
 
-## 警告码
+## Warning codes
 
-| Code | 名称 | 级别 | 含义 | 处理建议 |
+| Code | Name | Severity | Meaning | Suggested action |
 |---|---|---|---|---|
-| `W001` | `ZERO_LITERAL` | Warning | 出现零字面量 | 确认是否是有意使用 |
+| `W001` | `ZERO_LITERAL` | Warning | A zero literal appears | Confirm that this is intentional |
 
-## 信息码
+## Info codes
 
-| Code | 名称 | 级别 | 含义 | 处理建议 |
+| Code | Name | Severity | Meaning | Suggested action |
 |---|---|---|---|---|
-| `I001` | `DIVISION_OPERATION` | Info | 使用除法运算 | 确认除数不为零 |
+| `I001` | `DIVISION_OPERATION` | Info | A division operation is used | Confirm that the divisor is non-zero |
 
-## CLI 码
+## CLI codes
 
-| Code | 含义 | 退出码 |
+| Code | Meaning | Exit code |
 |---|---|---:|
-| `ECLI` | 命令行参数错误 | 2 |
+| `ECLI` | Command-line argument error | 2 |
 
-## 渲染格式
+## Rendering formats
 
-文本格式：
+Text format:
 
 ```text
 E001 error: undefined variable: x @ pos 8
 ```
 
-源码上下文格式：
+Source-context format:
 
 ```text
 E001 error: undefined variable: x
@@ -82,7 +82,7 @@ E001 error: undefined variable: x
    |         ^
 ```
 
-JSON 风格结果包含：
+JSON-style results contain:
 
 ```json
 {
@@ -96,7 +96,7 @@ JSON 风格结果包含：
 }
 ```
 
-调用方可使用：
+Callers can use:
 
 ```moonbit
 let code = @mb-dsl-compiler.DiagnosticCode::from_text("E001")

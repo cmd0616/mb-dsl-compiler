@@ -1,7 +1,7 @@
-# 第三方代码与资源说明
+# Third-Party Code and Resources
 
-本项目仓库内的编译器前端实现（词法分析、语法解析、AST、静态检查、解释器、代码生成器、格式化器及测试）均为项目直接编写，未复制第三方源码，也未捆绑第三方资源文件。
+The compiler frontend implementation in this repository—lexer, parser, AST, static checker, interpreter, code generator, formatter, and tests—was written directly for this project. No third-party source code or bundled third-party resource files are included.
 
-项目仅使用 MoonBit 工具链和 MoonBit 标准库进行开发与测试；根包 `moon.pkg` 导入 `moonbitlang/core/json` 与 `moonbitlang/core/bench`，子包另使用 `moonbitlang/async`、`moonbitlang/core/encoding/utf8` 与 `@env` 等标准库包，没有第三方源码或资源文件。
+The project uses only the MoonBit toolchain and MoonBit standard library for development and testing. The root package `moon.pkg` imports `moonbitlang/core/json` and `moonbitlang/core/bench`; subpackages also use standard library packages such as `moonbitlang/async`, `moonbitlang/core/encoding/utf8`, and `@env`. There is no third-party source code or resource file bundled in the repository.
 
-本说明用于补充许可证合规信息，不改变 `LICENSE` 文件中的 Apache-2.0 授权条款。
+This notice supplements license compliance information and does not change the Apache-2.0 terms in [LICENSE](LICENSE).
