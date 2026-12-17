@@ -88,6 +88,14 @@ pub fn builtin_helper_name(name : String) -> String {
   }
 }
 
+/// 内置函数在参数为 String 时专用的 codegen helper；空字符串表示沿用通用 helper。
+pub fn builtin_string_helper_name(name : String) -> String {
+  match name {
+    "len" => "mb_len_string"
+    _ => ""
+  }
+}
+
 /// 判断名称是否为内置函数。
 pub fn is_builtin(name : String) -> Bool {
   builtin_arity(name) >= 0

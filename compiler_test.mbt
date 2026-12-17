@@ -457,6 +457,21 @@ test "第六阶段：类型注解端到端" {
   assert_eq(function.value.as_int(), 5)
 }
 
+test "内置函数表：结果类别与 helper 名集中管理" {
+  assert_eq(@mb-dsl-compiler.builtin_result_category("first"), "element")
+  assert_eq(@mb-dsl-compiler.builtin_result_category("last"), "element")
+  assert_eq(@mb-dsl-compiler.builtin_result_category("len"), "int")
+  assert_eq(@mb-dsl-compiler.builtin_helper_name("len"), "mb_len_generic")
+  assert_eq(@mb-dsl-compiler.builtin_string_helper_name("len"), "mb_len_string")
+  assert_eq(@mb-dsl-compiler.builtin_string_helper_name("first"), "")
+
+  let first_code = @mb-dsl-compiler.generate_source("first([7, 8])")
+  assert_eq(first_code.contains("mb_first_generic"), true)
+  assert_eq(first_code.contains("fn[T] mb_first_generic"), true)
+  let last_code = @mb-dsl-compiler.generate_source("last([\"a\", \"b\"])")
+  assert_eq(last_code.contains("mb_last_generic"), true)
+}
+
 test "第六阶段：数组与注解的解析、格式化和代码生成" {
   let tokens = @mb-dsl-compiler.tokenize("[1, 2]")
   assert_eq(tokens[0].kind == @mb-dsl-compiler.TokenKind::array_start(), true)

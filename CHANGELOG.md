@@ -21,6 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - `ValueEnv` and `FunctionTable` snapshots make REPL evaluation transactional: a failing multi-statement line rolls back all bindings and functions.
 - The optimizer preserves literal types during folding and only reports `optimized` when the AST actually changes.
 - `DiagnosticCode` catalog is generated from the enum, and structured code-action hints replace message-text parsing.
+- Code generation now reads builtin result categories and helper names from `builtin.mbt` instead of hardcoding builtin names, leaving `builtin.mbt` as the single source of truth.
 
 ### Fixed
 

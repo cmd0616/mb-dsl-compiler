@@ -79,23 +79,13 @@ fn infer_codegen_type(expr : Expr, types : Map[String, String]) -> String {
     ArrayLit(items) => "Array[" + infer_array_element(items, types) + "]"
     Var(name) => types.get(name).unwrap_or("Int")
     If(_, then_e, _) => infer_codegen_type(then_e, types)
-    Call("len", _) => "Int"
-    Call("sum_array", _) => "Int"
-    Call("first", args) => {
-      if args.length() > 0 {
+    Call(name, args) => {
+      if builtin_result_category(name) == "element" && args.length() > 0 {
         array_element_of(infer_codegen_type(args[0], types))
       } else {
         "Int"
       }
     }
-    Call("last", args) => {
-      if args.length() > 0 {
-        array_element_of(infer_codegen_type(args[0], types))
-      } else {
-        "Int"
-      }
-    }
-    Call(_, _) => "Int"
     StructLit(name, _) => name
     FieldAccess(_, _) => "?"
   }
@@ -123,8 +113,10 @@ fn helper_name_for_call(
   args : Array[Expr],
   types : Map[String, String],
 ) -> String? {
-  if name == "len" && args.length() > 0 && infer_codegen_type(args[0], types) == "String" {
-    return Some("mb_len_string")
+  let string_helper = builtin_string_helper_name(name)
+  if string_helper.length() > 0 && args.length() > 0 &&
+     infer_codegen_type(args[0], types) == "String" {
+    return Some(string_helper)
   }
   let helper = builtin_helper_name(name)
   if helper.length() > 0 { Some(helper) } else { None }
