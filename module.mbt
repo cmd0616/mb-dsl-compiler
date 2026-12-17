@@ -410,14 +410,25 @@ pub fn MergeResult::new(
   { program: program, graph: graph, source_map: source_map, file_ranges: file_ranges }
 }
 
-/// 根据字符偏移查找所属源文件；未找到时返回空字符串。
-pub fn MergeResult::file_for_position(self : MergeResult, position : Int) -> String {
+/// 合并虚拟源码中某个偏移对应的来源文件与文件内相对偏移。
+pub struct SourceLocationRef {
+  file : String
+  offset : Int
+}
+
+/// 将合并虚拟源码偏移定位到具体源文件与文件内偏移；未找到时文件为空。
+pub fn MergeResult::locate(self : MergeResult, position : Int) -> SourceLocationRef {
   for range in self.file_ranges {
     if position >= range.start && position <= range.end {
-      return range.file
+      return SourceLocationRef::new(range.file, position - range.start)
     }
   }
-  ""
+  SourceLocationRef::new("", position)
+}
+
+/// 创建源码位置引用。
+pub fn SourceLocationRef::new(file : String, offset : Int) -> SourceLocationRef {
+  { file: file, offset: offset }
 }
 
 /// 从入口模块出发收集可达编译单元，保持依赖优先顺序。

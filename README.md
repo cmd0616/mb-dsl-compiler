@@ -141,7 +141,7 @@ let code = generate_source("let x = 1 + 2")
 ```powershell
 bash scripts/verify-version.sh   # moon.mod and source versions agree
 moon check                       # 0 errors, 0 warnings
-moon test                        # 139 tests passed
+moon test                        # 140 tests passed
 bash scripts/verify-codegen.sh   # generated code compiles
 bash scripts/verify-lsp.sh       # LSP client integration session
 bash scripts/coverage.sh         # coverage summary + HTML report

@@ -821,6 +821,32 @@ test "模块系统：依赖模块诊断保留来源文件" {
   assert_eq(project.result.success(), false)
 }
 
+test "模块系统：入口模块诊断位置相对于其自身源码" {
+  let main_source = "module main; import util; let x = 1 + true"
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; pub fn base() = 40"),
+    @mb-dsl-compiler.SourceFile::new("main.dsl", main_source),
+  ]
+  let project = @mb-dsl-compiler.build_project(
+    sources,
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  let bag = project.result.diagnostics
+  let mut found = false
+  let mut i = 0
+  while i < bag.len() {
+    let d = bag.at(i)
+    if d.code == "E102" {
+      found = true
+      assert_eq(d.file, "main.dsl")
+      assert_eq(d.position < main_source.length(), true)
+    }
+    i += 1
+  }
+  assert_eq(found, true)
+}
+
 test "第八阶段：CLI build 解析与模块错误码" {
   match @mb-dsl-compiler.parse_cli(["build", "./src", "app", "--json"]) {
     Some(request) => {

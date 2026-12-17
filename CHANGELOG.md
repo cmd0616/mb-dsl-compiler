@@ -28,6 +28,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - CLI JSON output is now constructed as structured JSON instead of string concatenation, avoiding escaping errors.
 - Optimizer no longer treats `BoolLit` or comparison results as integers during constant folding.
 - Diagnostics from dependency modules no longer report column/line offsets of the entry module.
+- Multi-file semantic diagnostics now use offsets relative to their own source file, so line/column rendering stays correct for the entry module as well as dependencies.
 
 ## [0.9.1] - 2026-12-17
 

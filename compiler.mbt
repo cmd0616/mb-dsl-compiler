@@ -262,9 +262,9 @@ fn attribute_diagnostics(bag : DiagnosticBag, merged : MergeResult) -> Diagnosti
   while i < bag.len() {
     let d = bag.at(i)
     if d.file.length() == 0 && d.position >= 0 {
-      let file = merged.file_for_position(d.position)
-      if file.length() > 0 {
-        result.add(Diagnostic::at_file(d.severity, d.code, d.message, d.position, file))
+      let loc = merged.locate(d.position)
+      if loc.file.length() > 0 {
+        result.add(Diagnostic::at_file(d.severity, d.code, d.message, loc.offset, loc.file))
       } else {
         result.add(d)
       }
