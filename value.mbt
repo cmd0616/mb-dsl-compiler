@@ -104,6 +104,17 @@ pub fn Value::struct_name(self : Value) -> String {
   }
 }
 
+/// 值的静态类型名。
+pub fn Value::type_name(self : Value) -> String {
+  match self {
+    IntVal(_) => "Int"
+    BoolVal(_) => "Bool"
+    StringVal(_) => "String"
+    ArrayVal(_) => "Array"
+    StructVal(name, _) => name
+  }
+}
+
 /// 获取值的类型。
 pub fn Value::kind(self : Value) -> ValueKind {
   match self {

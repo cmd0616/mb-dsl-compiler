@@ -129,6 +129,34 @@ test "常量折叠：算术与比较" {
   assert_eq(@mb-dsl-compiler.eval(stmts), 20)
 }
 
+test "统一类型查询：REPL 会话中的函数与字段" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let _ = session.eval("fn double(x : Int) -> Int = x * 2")
+  let _ = session.eval("let n = 21")
+  assert_eq(session.type_of_source("n"), "Int")
+  assert_eq(session.type_of_source("double(n)"), "Int")
+  assert_eq(session.type_of_source("true"), "Bool")
+}
+
+test "优化器：类型保持且未改变时不虚报 optimized" {
+  let bool_add = @mb-dsl-compiler.Expr::binary(
+    "+",
+    @mb-dsl-compiler.Expr::bool(true),
+    @mb-dsl-compiler.Expr::bool(false),
+  )
+  assert_eq(@mb-dsl-compiler.fold_int(bool_add) == None, true)
+  match @mb-dsl-compiler.fold_typed(bool_add) {
+    Some(_) => assert_eq(false, true)
+    None => assert_eq(true, true)
+  }
+
+  let plain = @mb-dsl-compiler.optimize_source("let x = 42; x")
+  assert_eq(plain.1.changed(), false)
+  let folded = @mb-dsl-compiler.optimize_source("let x = 2 + 3; x * 4")
+  assert_eq(folded.1.changed(), true)
+  assert_eq(@mb-dsl-compiler.eval(folded.0), 20)
+}
+
 test "类型化求值器：@mb-dsl-compiler.Value 结果" {
   assert_eq(@mb-dsl-compiler.eval_value_source("1 + 2").as_int(), 3)
   assert_eq(@mb-dsl-compiler.eval_value_source("if 1 > 0 then 10 else 20").as_int(), 10)
@@ -701,6 +729,83 @@ test "第八阶段：模块可见性强制" {
   )
 }
 
+test "模块系统：只合并入口可达的模块" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; import util; base() + 2"),
+    @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; pub fn base() = 40"),
+    @mb-dsl-compiler.SourceFile::new("orphan.dsl", "module orphan; let unused = 99"),
+  ]
+  let graph = @mb-dsl-compiler.build_module_graph(sources)
+  assert_eq(graph.success(), true)
+  assert_eq(graph.len(), 3)
+  let merged = @mb-dsl-compiler.merge_program(graph, "main")
+  assert_eq(merged.program.stmts.length(), 2)
+  assert_eq(merged.file_ranges.length(), 2)
+  assert_eq(merged.file_ranges[0].file, "util.dsl")
+  assert_eq(merged.file_ranges[1].file, "main.dsl")
+}
+
+test "模块系统：检测多个可达模块的重复符号" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new(
+      "main.dsl",
+      "module main; import alpha; import beta; alpha_only()",
+    ),
+    @mb-dsl-compiler.SourceFile::new(
+      "alpha.dsl",
+      "module alpha; pub fn alpha_only() = 1; pub fn shared() = 10",
+    ),
+    @mb-dsl-compiler.SourceFile::new(
+      "beta.dsl",
+      "module beta; pub fn shared() = 20",
+    ),
+  ]
+  let project = @mb-dsl-compiler.build_project(
+    sources,
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  let text = project.result.diagnostics.format_all()
+  assert_eq(text.contains("E040"), true)
+  assert_eq(text.contains("symbol 'shared'"), true)
+  assert_eq(project.result.success(), false)
+  assert_eq(@mb-dsl-compiler.render_diagnostic_catalog().contains("E040"), true)
+  assert_eq(
+    @mb-dsl-compiler.DiagnosticCode::from_text("E040").description().contains("reachable"),
+    true,
+  )
+}
+
+test "模块系统：不可达模块的重复符号不误报" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; let x = 1"),
+    @mb-dsl-compiler.SourceFile::new("a.dsl", "module a; fn shared() = 1"),
+    @mb-dsl-compiler.SourceFile::new("b.dsl", "module b; fn shared() = 2"),
+  ]
+  let project = @mb-dsl-compiler.build_project(
+    sources,
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  assert_eq(project.result.diagnostics.format_all().contains("E040"), false)
+}
+
+test "模块系统：依赖模块诊断保留来源文件" {
+  let sources = [
+    @mb-dsl-compiler.SourceFile::new("main.dsl", "module main; import util; base()"),
+    @mb-dsl-compiler.SourceFile::new("util.dsl", "module util; pub fn base() = 1 + true"),
+  ]
+  let project = @mb-dsl-compiler.build_project(
+    sources,
+    "main",
+    @mb-dsl-compiler.CompileConfig::default(),
+  )
+  let text = project.result.diagnostics.format_all()
+  assert_eq(text.contains("E102"), true)
+  assert_eq(text.contains("util.dsl"), true)
+  assert_eq(project.result.success(), false)
+}
+
 test "第八阶段：CLI build 解析与模块错误码" {
   match @mb-dsl-compiler.parse_cli(["build", "./src", "app", "--json"]) {
     Some(request) => {
@@ -724,7 +829,7 @@ test "第八阶段：CLI build 解析与模块错误码" {
 
 test "错误码目录：所有诊断码可往返解析" {
   let codes = @mb-dsl-compiler.DiagnosticCode::all()
-  assert_eq(codes.length(), 41)
+  assert_eq(codes.length(), 42)
   for code in codes {
     let text = code.text()
     assert_eq(text.length() > 0, true)
@@ -781,6 +886,20 @@ test "第九阶段：REPL 失败输入不污染会话" {
   assert_eq(session.binding_count(), 0)
   assert_eq(session.function_count(), 0)
   assert_eq(session.has_binding("x"), false)
+}
+
+test "第九阶段：REPL 多行输入失败整体回滚" {
+  let session = @mb-dsl-compiler.ReplSession::new()
+  let failed = session.eval("let keep = 1; let drop = missing + 1")
+  assert_eq(failed.success(), false)
+  assert_eq(failed.diagnostics_text().contains("E001"), true)
+  assert_eq(session.binding_count(), 0)
+  assert_eq(session.has_binding("keep"), false)
+  assert_eq(session.has_binding("drop"), false)
+
+  let ok = session.eval("let keep = 1; let other = keep + 1; other")
+  assert_eq(ok.success(), true)
+  assert_eq(session.binding_count(), 2)
 }
 
 test "第九阶段：REPL 命令解析与渲染" {

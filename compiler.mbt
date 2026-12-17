@@ -179,10 +179,18 @@ pub fn compile_program(
   source : String,
   config : CompileConfig,
 ) -> CompileResult {
+  compile_program_with_source_map(program, SourceMap::from_source(source), config)
+}
+
+/// 从已解析的 Program 与显式源码映射编译（多模块合并场景）。
+pub fn compile_program_with_source_map(
+  program : Program,
+  source_map : SourceMap,
+  config : CompileConfig,
+) -> CompileResult {
   let diagnostics = DiagnosticBag::new()
   let stmts = program.stmts
   let function_table = FunctionTable::from_stmts(stmts)
-  let source_map = SourceMap::from_source(source)
   let semantic_report = semantic_check(stmts)
 
   if config.do_check {
@@ -247,18 +255,25 @@ pub fn ProjectResult::new(result : CompileResult, graph : ModuleGraph) -> Projec
   { result: result, graph: graph }
 }
 
-fn source_for_entry(sources : Array[SourceFile], graph : ModuleGraph, entry : String) -> String {
-  match graph.find(entry) {
-    Some(unit) => {
-      for source in sources {
-        if source.path == unit.file {
-          return source.source
-        }
+/// 根据合并源码映射为诊断补充来源文件。
+fn attribute_diagnostics(bag : DiagnosticBag, merged : MergeResult) -> DiagnosticBag {
+  let result = DiagnosticBag::new()
+  let mut i = 0
+  while i < bag.len() {
+    let d = bag.at(i)
+    if d.file.length() == 0 && d.position >= 0 {
+      let file = merged.file_for_position(d.position)
+      if file.length() > 0 {
+        result.add(Diagnostic::at_file(d.severity, d.code, d.message, d.position, file))
+      } else {
+        result.add(d)
       }
-      ""
+    } else {
+      result.add(d)
     }
-    None => ""
+    i += 1
   }
+  result
 }
 
 /// 编译多文件项目：构建模块图、按依赖顺序合并并编译。
@@ -269,8 +284,9 @@ pub fn build_project(
 ) -> ProjectResult {
   let graph = build_module_graph(sources)
   let merged = merge_program(graph, entry)
-  let entry_source = source_for_entry(sources, graph, entry)
-  let result = compile_program(merged.program, entry_source, config)
-  result.diagnostics.merge(graph.diagnostics)
-  ProjectResult::new(result, graph)
+  let result = compile_program_with_source_map(merged.program, merged.source_map, config)
+  let attributed = attribute_diagnostics(result.diagnostics, merged)
+  attributed.merge(graph.diagnostics)
+  let final_result = CompileResult::new(result.value, result.code, attributed, result.optimized)
+  ProjectResult::new(final_result, graph)
 }

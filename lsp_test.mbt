@@ -1,5 +1,14 @@
 // LSP 测试：JSON-RPC 协议、帧解析、服务器生命周期、诊断、hover、补全与文档同步。
 
+fn ready_server() -> @mb-dsl-compiler.LspServer {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(0), "initialize", Json::empty_object()),
+  )
+  server
+}
+
 test "LSP：请求 ID 的 JSON 往返" {
   let num = @mb-dsl-compiler.RequestId::number(7)
   match num.to_json() {
@@ -15,6 +24,56 @@ test "LSP：请求 ID 的 JSON 往返" {
     Null => assert_eq(true, true)
     _ => assert_eq(false, true)
   }
+  match @mb-dsl-compiler.RequestId::null().to_json() {
+    Null => assert_eq(true, true)
+    _ => assert_eq(false, true)
+  }
+}
+
+test "LSP：显式 null ID 与非法 ID 处理" {
+  match @mb-dsl-compiler.parse_request("{\"jsonrpc\":\"2.0\",\"id\":null,\"method\":\"shutdown\",\"params\":{}}") {
+    Ok(request) => {
+      assert_eq(request.is_notification, false)
+      match request.id {
+        Null => assert_eq(true, true)
+        _ => assert_eq(false, true)
+      }
+    }
+    Err(_) => assert_eq(false, true)
+  }
+  match @mb-dsl-compiler.parse_request("{\"jsonrpc\":\"2.0\",\"id\":true,\"method\":\"shutdown\"}") {
+    Ok(_) => assert_eq(false, true)
+    Err(error) => assert_eq(error.code, -32600)
+  }
+}
+
+test "LSP：生命周期状态机拒绝非法阶段请求" {
+  let server = @mb-dsl-compiler.LspServer::new()
+  let early = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(1), "textDocument/hover", Json::empty_object()),
+  )
+  assert_eq(early.messages[0].contains("-32600"), true)
+
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(2), "initialize", Json::empty_object()),
+  )
+  let repeated = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(3), "initialize", Json::empty_object()),
+  )
+  assert_eq(repeated.messages[0].contains("-32600"), true)
+
+  let _ = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(4), "shutdown", Json::empty_object()),
+  )
+  let after = @mb-dsl-compiler.handle_request(
+    server,
+    @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(5), "textDocument/hover", Json::empty_object()),
+  )
+  assert_eq(after.messages[0].contains("-32600"), true)
 }
 
 test "LSP：请求解析" {
@@ -102,11 +161,11 @@ test "LSP：服务器初始化与关闭" {
 
 test "LSP：诊断 range 使用标准 start/end 对象" {
   let message = @mb-dsl-compiler.publish_diagnostics("file:///diag.dsl", "missing")
-  assert_eq(message.contains("\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":1}}"), true)
+  assert_eq(message.contains("\"range\":{\"start\":{\"line\":0,\"character\":0},\"end\":{\"line\":0,\"character\":7}}"), true)
 }
 
 test "LSP：文档打开与诊断发布" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let text_doc : Map[String, Json] = {
     "uri": Json::string("file:///test.dsl"),
     "text": Json::string("let x = 1 + true; x"),
@@ -134,7 +193,7 @@ test "LSP：文档打开与诊断发布" {
 }
 
 test "LSP：文档变更与关闭" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///a.dsl"),
     "text": Json::string("let x = 1"),
@@ -177,7 +236,7 @@ test "LSP：hover 类型查询" {
 }
 
 test "LSP：hover 与补全请求" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let text_doc : Map[String, Json] = {
     "uri": Json::string("file:///h.dsl"),
     "text": Json::string("let value = 123; value"),
@@ -209,7 +268,7 @@ test "LSP：hover 与补全请求" {
 }
 
 test "LSP：未知方法与定义跳转" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let unknown = @mb-dsl-compiler.handle_request(
     server,
     @mb-dsl-compiler.RpcRequest::new(@mb-dsl-compiler.RequestId::number(9), "unknown/method", Json::empty_object()),
@@ -273,7 +332,7 @@ test "LSP：符号表静态提取" {
 }
 
 test "LSP：动态补全包含文档符号" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///sym.dsl"),
     "text": Json::string("let counter = 1; fn twice(n : Int) -> Int = n * 2"),
@@ -298,7 +357,7 @@ test "LSP：动态补全包含文档符号" {
 }
 
 test "LSP：字段访问补全只返回字段" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let source = "struct Point { x: Int, y: Int }; let p = Point { x: 1, y: 2 }; p.x"
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///field.dsl"),
@@ -327,7 +386,7 @@ test "LSP：字段访问补全只返回字段" {
 }
 
 test "LSP：真实定义跳转" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let source = "let alpha = 10; fn compute() -> Int = alpha + 1; compute()"
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///def.dsl"),
@@ -395,7 +454,7 @@ test "LSP：initialize 声明高级能力" {
 }
 
 test "LSP：semantic tokens 返回类型化 token 数据" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///tokens.dsl"),
     "text": Json::string("let x = 42; fn add(a : Int, b : Int) -> Int = a + b"),
@@ -422,7 +481,7 @@ test "LSP：semantic tokens 返回类型化 token 数据" {
 }
 
 test "LSP：签名帮助返回函数参数与活跃参数" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let source = "fn add(a : Int, b : Int) -> Int = a + b; add(1, 2)"
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///sig.dsl"),
@@ -456,7 +515,7 @@ test "LSP：签名帮助返回函数参数与活跃参数" {
 }
 
 test "LSP：代码动作为未定义变量提供 quickfix" {
-  let server = @mb-dsl-compiler.LspServer::new()
+  let server = ready_server()
   let doc : Map[String, Json] = {
     "uri": Json::string("file:///action.dsl"),
     "text": Json::string("missing"),

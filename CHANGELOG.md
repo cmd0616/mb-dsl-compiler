@@ -6,10 +6,27 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- `E040 DUPLICATE_SYMBOL` diagnostic for symbols defined in more than one reachable module.
+- `RequestId` now distinguishes explicit `id: null` from notifications and rejects invalid JSON-RPC request ids.
+
 ### Changed
 
 - All user-facing Markdown documentation is now written in English.
 - The README introduction no longer includes a separate technical-depth section; detailed implementation notes remain in `docs/architecture.md`.
+- `merge_program` now merges only modules reachable from the entry module, detects duplicate symbols across them, and builds per-module source maps so dependency diagnostics report the correct source file.
+- REPL and LSP type queries now share the semantic layer's unified type lookup instead of maintaining a separate inference path.
+- LSP enforces the initialize/shutdown lifecycle and reports exact diagnostic token ranges.
+- `ValueEnv` and `FunctionTable` snapshots make REPL evaluation transactional: a failing multi-statement line rolls back all bindings and functions.
+- The optimizer preserves literal types during folding and only reports `optimized` when the AST actually changes.
+- `DiagnosticCode` catalog is generated from the enum, and structured code-action hints replace message-text parsing.
+
+### Fixed
+
+- CLI JSON output is now constructed as structured JSON instead of string concatenation, avoiding escaping errors.
+- Optimizer no longer treats `BoolLit` or comparison results as integers during constant folding.
+- Diagnostics from dependency modules no longer report column/line offsets of the entry module.
 
 ## [0.9.1] - 2026-12-17
 

@@ -77,36 +77,20 @@ fn fold_binary(op : String, lhs : Expr, rhs : Expr) -> Int? {
 }
 
 /// 尝试把表达式折叠为整数字面量，无法折叠返回 None。
+/// BoolLit 与 Compare 产生 Bool，不作为整数参与折叠。
 pub fn fold_int(expr : Expr) -> Int? {
   match expr {
     Num(n) => Some(n)
-    BoolLit(b) => if b { Some(1) } else { Some(0) }
+    BoolLit(_) => None
     StringLit(_) => None
     ArrayLit(_) => None
     Binary(op, lhs, rhs) => fold_binary(op, lhs, rhs)
-    Compare(op, lhs, rhs) => {
-      let a = fold_int(lhs)
-      let b = fold_int(rhs)
-      match (a, b) {
-        (Some(x), Some(y)) => {
-          if op == ">" && x > y {
-            Some(1)
-          } else if op == "<" && x < y {
-            Some(1)
-          } else if (op == ">" || op == "<") && x == y {
-            Some(0)
-          } else {
-            None
-          }
-        }
-        _ => None
-      }
-    }
+    Compare(_, _, _) => None
     If(cond, then_e, else_e) => {
-      let c = fold_int(cond)
-      match c {
-        Some(n) => if n != 0 { fold_int(then_e) } else { fold_int(else_e) }
-        None => None
+      match fold_typed(cond) {
+        Some(BoolLit(true)) => fold_int(then_e)
+        Some(BoolLit(false)) => fold_int(else_e)
+        _ => None
       }
     }
     Var(_) => None
@@ -116,15 +100,65 @@ pub fn fold_int(expr : Expr) -> Int? {
   }
 }
 
+fn expr_same(left : Expr, right : Expr) -> Bool {
+  match (left, right) {
+    (Num(a), Num(b)) => a == b
+    (BoolLit(a), BoolLit(b)) => a == b
+    (StringLit(a), StringLit(b)) => a == b
+    (Var(a), Var(b)) => a == b
+    (Binary(a, l1, r1), Binary(b, l2, r2)) => a == b && expr_same(l1, l2) && expr_same(r1, r2)
+    (Compare(a, l1, r1), Compare(b, l2, r2)) => a == b && expr_same(l1, l2) && expr_same(r1, r2)
+    (If(c1, t1, e1), If(c2, t2, e2)) => expr_same(c1, c2) && expr_same(t1, t2) && expr_same(e1, e2)
+    (Call(n1, a1), Call(n2, a2)) => {
+      if n1 != n2 || a1.length() != a2.length() {
+        return false
+      }
+      let mut i = 0
+      while i < a1.length() {
+        if !expr_same(a1[i], a2[i]) {
+          return false
+        }
+        i += 1
+      }
+      true
+    }
+    (ArrayLit(a1), ArrayLit(a2)) => {
+      if a1.length() != a2.length() {
+        return false
+      }
+      let mut i = 0
+      while i < a1.length() {
+        if !expr_same(a1[i], a2[i]) {
+          return false
+        }
+        i += 1
+      }
+      true
+    }
+    (StructLit(n1, f1), StructLit(n2, f2)) => {
+      if n1 != n2 || f1.length() != f2.length() {
+        return false
+      }
+      let mut i = 0
+      while i < f1.length() {
+        if f1[i].0 != f2[i].0 || !expr_same(f1[i].1, f2[i].1) {
+          return false
+        }
+        i += 1
+      }
+      true
+    }
+    (FieldAccess(o1, f1), FieldAccess(o2, f2)) => f1 == f2 && expr_same(o1, o2)
+    _ => false
+  }
+}
+
 /// 保类型常量折叠：算术折叠为 Int，比较折叠为 Bool。
 pub fn fold_typed(expr : Expr) -> Expr? {
   match expr {
-    Num(_) => Some(expr)
-    BoolLit(_) => Some(expr)
-    StringLit(_) => Some(expr)
-    ArrayLit(_) => Some(expr)
-    Binary(_, _, _) => {
-      match fold_int(expr) {
+    Num(_) | BoolLit(_) | StringLit(_) | ArrayLit(_) | Var(_) | Call(_, _) | StructLit(_, _) | FieldAccess(_, _) => None
+    Binary(op, lhs, rhs) => {
+      match fold_binary(op, lhs, rhs) {
         Some(n) => Some(Expr::num(n))
         None => None
       }
@@ -152,10 +186,6 @@ pub fn fold_typed(expr : Expr) -> Expr? {
         _ => None
       }
     }
-    Var(_) => None
-    Call(_, _) => None
-    StructLit(_, _) => None
-    FieldAccess(_, _) => None
   }
 }
 
@@ -176,7 +206,13 @@ fn optimize_args(args : Array[Expr]) -> (Array[Expr], Bool) {
 pub fn optimize_expr(expr : Expr) -> (Expr, Bool) {
   let folded = fold_typed(expr)
   match folded {
-    Some(new_expr) => (new_expr, true)
+    Some(new_expr) => {
+      if expr_same(expr, new_expr) {
+        (expr, false)
+      } else {
+        (new_expr, true)
+      }
+    }
     None => match expr {
       Binary(op, lhs, rhs) => {
         let (new_lhs, l_changed) = optimize_expr(lhs)

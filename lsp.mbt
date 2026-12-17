@@ -101,7 +101,13 @@ fn diagnostic_json(source : String, diagnostic : Diagnostic) -> Json {
     Info => 3
   }
   let start = position_json(source, diagnostic.position)
-  let end_offset = diagnostic.position + 1
+  let mut end_offset = diagnostic.position + 1
+  for token in tokenize(source) {
+    if token.position == diagnostic.position && token.text.length() > 0 {
+      end_offset = diagnostic.position + token.text.length()
+      break
+    }
+  }
   let end = if end_offset <= source.length() {
     position_json(source, end_offset)
   } else {
@@ -842,12 +848,23 @@ pub fn handle_request(server : LspServer, request : RpcRequest) -> LspOutcome {
 
   let response = match request.method_name {
     "initialize" => {
-      server.initialized = true
-      success_response(request.id, initialize_result())
+      if server.initialized {
+        error_response(request.id, RpcError::invalid_request("server already initialized"))
+      } else {
+        server.initialized = true
+        success_response(request.id, initialize_result())
+      }
     }
     "shutdown" => {
-      server.shutdown = true
-      success_response(request.id, Json::null())
+      if !server.initialized || server.shutdown {
+        error_response(request.id, RpcError::invalid_request("server cannot be shut down in current state"))
+      } else {
+        server.shutdown = true
+        success_response(request.id, Json::null())
+      }
+    }
+    _ if !server.initialized || server.shutdown => {
+      error_response(request.id, RpcError::invalid_request("server is not initialized or already shutdown"))
     }
     "textDocument/hover" => {
       match handle_hover(server, request.params) {

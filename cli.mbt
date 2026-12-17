@@ -309,29 +309,18 @@ pub fn config_of(request : CliRequest) -> CompileConfig {
   }
 }
 
-fn escape_json(text : String) -> String {
-  let mut out = ""
-  for ch in text.to_array() {
-    if ch == '"' {
-      out = out + "\\\""
-    } else if ch == '\n' {
-      out = out + "\\n"
-    } else {
-      out = out + ch.to_string()
-    }
-  }
-  out
-}
-
-/// 渲染 JSON 风格编译结果。
+/// 渲染 JSON 编译结果。
 pub fn render_result_json(request : CliRequest, result : CompileResult) -> String {
-  "{\"command\":\"" + request.command.name() +
-  "\",\"success\":" + result.success().to_string() +
-  ",\"value\":\"" + escape_json(result.value.to_text()) +
-  "\",\"diagnostics\":" + result.diagnostics.len().to_string() +
-  ",\"errors\":" + result.diagnostics.error_count().to_string() +
-  ",\"optimized\":" + result.optimized.to_string() +
-  ",\"code\":\"" + escape_json(result.code) + "\"}"
+  let fields : Map[String, Json] = {
+    "command": Json::string(request.command.name()),
+    "success": Json::boolean(result.success()),
+    "value": Json::string(result.value.to_text()),
+    "diagnostics": Json::number(result.diagnostics.len().to_double()),
+    "errors": Json::number(result.diagnostics.error_count().to_double()),
+    "optimized": Json::boolean(result.optimized),
+    "code": Json::string(result.code),
+  }
+  Json::object(fields).stringify()
 }
 
 /// 渲染文本编译结果。
@@ -396,13 +385,17 @@ pub fn CliOutcome::new(output : String, status : CliStatus) -> CliOutcome {
 /// 渲染多文件构建结果。
 pub fn render_build(request : CliRequest, project : ProjectResult) -> String {
   if request.output == Json {
-    "{\"command\":\"build\",\"entry\":\"" + escape_json(request.entry) +
-    "\",\"modules\":" + project.graph.len().to_string() +
-    ",\"success\":" + project.result.success().to_string() +
-    ",\"value\":\"" + escape_json(project.result.value.to_text()) +
-    "\",\"diagnostics\":" + project.result.diagnostics.len().to_string() +
-    ",\"errors\":" + project.result.diagnostics.error_count().to_string() +
-    ",\"code\":\"" + escape_json(project.result.code) + "\"}\n"
+    let fields : Map[String, Json] = {
+      "command": Json::string("build"),
+      "entry": Json::string(request.entry),
+      "modules": Json::number(project.graph.len().to_double()),
+      "success": Json::boolean(project.result.success()),
+      "value": Json::string(project.result.value.to_text()),
+      "diagnostics": Json::number(project.result.diagnostics.len().to_double()),
+      "errors": Json::number(project.result.diagnostics.error_count().to_double()),
+      "code": Json::string(project.result.code),
+    }
+    Json::object(fields).stringify() + "\n"
   } else {
     let mut out = "build entry: " + request.entry + "\n"
     out = out + "modules: " + project.graph.len().to_string() + "\n"

@@ -262,6 +262,61 @@ pub fn FunctionSigTable::result(self : FunctionSigTable, name : String) -> Seman
   }
 }
 
+fn semantic_type_from_name(name : String) -> SemanticType {
+  if name == "Int" {
+    SInt
+  } else if name == "Bool" {
+    SBool
+  } else if name == "String" {
+    SString
+  } else if name.has_prefix("Array[") && name.has_suffix("]") {
+    SArray(semantic_type_from_name(name[6:name.length() - 1].to_owned()))
+  } else if name == "Array" {
+    SArray(SUnknown)
+  } else if name.length() > 0 && name != "Unknown" {
+    SNamed(name)
+  } else {
+    SUnknown
+  }
+}
+
+/// 在给定变量与函数上下文中推断表达式类型名。
+/// 该入口与 `semantic_check` 共享 `SemanticEnv` / `FunctionSigTable`。
+pub fn semantic_type_of_expr(
+  expr : Expr,
+  bindings : Array[(String, String)],
+  funcs : FunctionTable,
+) -> String {
+  let env = SemanticEnv::new()
+  for binding in bindings {
+    env.set(binding.0, semantic_type_from_name(binding.1))
+  }
+  let sigs = FunctionSigTable::new()
+  for name in builtin_names() {
+    let params : Array[SemanticType] = []
+    let mut i = 0
+    while i < builtin_arity(name) {
+      params.push(builtin_param_type(name, i))
+      i += 1
+    }
+    sigs.register(name, params, builtin_result_type(name, []))
+  }
+  for name in funcs.binding_names() {
+    match funcs.lookup(name) {
+      Some(def) => {
+        let params : Array[SemanticType] = []
+        for param in def.params {
+          params.push(type_ann_to_semantic(param.ty))
+        }
+        sigs.register_with_type_params(name, params, type_ann_to_semantic(def.return_type), def.type_params)
+      }
+      None => ()
+    }
+  }
+  let report = SemanticReport::new()
+  infer(expr, env, sigs, report, 0).name()
+}
+
 fn report_issue(report : SemanticReport, code : String, message : String, statement : Int) -> Unit {
   report.issues.push(SemanticIssue::new(code, message, statement))
 }

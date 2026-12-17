@@ -56,12 +56,18 @@ pub fn FunctionDef::arity(self : FunctionDef) -> Int {
 
 /// 函数表：按名称注册与查找函数。
 pub struct FunctionTable {
-  functions : Map[String, FunctionDef]
+  mut functions : Map[String, FunctionDef]
+  mut names : Array[String]
 }
 
 /// 创建空函数表。
 pub fn FunctionTable::new() -> FunctionTable {
-  { functions: Map([]) }
+  { functions: Map([]), names: [] }
+}
+
+/// 已注册函数名（按定义顺序）。
+pub fn FunctionTable::binding_names(self : FunctionTable) -> Array[String] {
+  self.names.copy()
 }
 
 /// 从语句数组构建函数表。
@@ -80,6 +86,9 @@ pub fn FunctionTable::from_stmts(stmts : Array[Stmt]) -> FunctionTable {
 
 /// 注册函数。
 pub fn FunctionTable::register(self : FunctionTable, func : FunctionDef) -> Unit {
+  if !self.functions.contains(func.name) {
+    self.names.push(func.name)
+  }
   self.functions[func.name] = func
 }
 
@@ -99,6 +108,17 @@ pub fn FunctionTable::has(self : FunctionTable, name : String) -> Bool {
 /// 函数数量。
 pub fn FunctionTable::count(self : FunctionTable) -> Int {
   self.functions.length()
+}
+
+/// 复制函数表，用于原子事务测试。
+pub fn FunctionTable::snapshot(self : FunctionTable) -> FunctionTable {
+  { functions: self.functions.copy(), names: self.names.copy() }
+}
+
+/// 用快照恢复函数表。
+pub fn FunctionTable::restore(self : FunctionTable, snapshot : FunctionTable) -> Unit {
+  self.functions = snapshot.functions
+  self.names = snapshot.names.copy()
 }
 
 /// 校验调用参数数量是否匹配。

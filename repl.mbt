@@ -114,6 +114,9 @@ pub fn ReplSession::eval(self : ReplSession, source : String) -> ReplOutcome {
   let statement_count = stmts.length()
 
   if !diagnostics.has_errors() {
+    let env_snapshot = self.env.snapshot()
+    let funcs_snapshot = self.funcs.snapshot()
+    let names_snapshot = self.names.copy()
     let source_map = SourceMap::from_source(source)
     let mut index = 0
     for stmt in stmts {
@@ -128,12 +131,10 @@ pub fn ReplSession::eval(self : ReplSession, source : String) -> ReplOutcome {
           let outcome = eval_value_with_functions(expr, self.env, self.funcs, position)
           value = outcome.value
           diagnostics.merge(outcome.diagnostics)
-          if !outcome.diagnostics.has_errors() {
-            if !self.env.has(name) {
-              self.names.push(name)
-            }
-            self.env.set(name, value)
+          if !self.env.has(name) {
+            self.names.push(name)
           }
+          self.env.set(name, value)
           binding_name = name
           function_name = ""
         }
@@ -147,6 +148,11 @@ pub fn ReplSession::eval(self : ReplSession, source : String) -> ReplOutcome {
         StructDefinition(_, _) => ()
       }
       index += 1
+    }
+    if diagnostics.has_errors() {
+      self.env.restore(env_snapshot)
+      self.funcs.restore(funcs_snapshot)
+      self.names = names_snapshot
     }
   }
 
@@ -208,7 +214,16 @@ pub fn ReplSession::type_of_source(self : ReplSession, source : String) -> Strin
     return "Unknown"
   }
   match parsed.stmts[0] {
-    ExprStmt(expr) => infer_type(expr, self.env)
+    ExprStmt(expr) => {
+      let bindings : Array[(String, String)] = []
+      for name in self.env.binding_names() {
+        match self.env.get(name) {
+          Some(value) => bindings.push((name, value.type_name()))
+          None => ()
+        }
+      }
+      semantic_type_of_expr(expr, bindings, self.funcs)
+    }
     _ => "Statement"
   }
 }

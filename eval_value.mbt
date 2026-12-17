@@ -4,16 +4,25 @@
 
 /// 求值环境：变量名到 Value 的映射。
 pub struct ValueEnv {
-  values : Map[String, Value]
+  mut values : Map[String, Value]
+  mut names : Array[String]
 }
 
 /// 创建空环境。
 pub fn ValueEnv::new() -> ValueEnv {
-  { values: Map([]) }
+  { values: Map([]), names: [] }
+}
+
+/// 变量名列表（按定义顺序）。
+pub fn ValueEnv::binding_names(self : ValueEnv) -> Array[String] {
+  self.names.copy()
 }
 
 /// 绑定变量。
 pub fn ValueEnv::set(self : ValueEnv, name : String, value : Value) -> Unit {
+  if !self.values.contains(name) {
+    self.names.push(name)
+  }
   self.values[name] = value
 }
 
@@ -33,6 +42,17 @@ pub fn ValueEnv::has(self : ValueEnv, name : String) -> Bool {
 /// 环境大小。
 pub fn ValueEnv::len(self : ValueEnv) -> Int {
   self.values.length()
+}
+
+/// 复制环境，用于原子事务测试。
+pub fn ValueEnv::snapshot(self : ValueEnv) -> ValueEnv {
+  { values: self.values.copy(), names: self.names.copy() }
+}
+
+/// 用快照恢复环境。
+pub fn ValueEnv::restore(self : ValueEnv, snapshot : ValueEnv) -> Unit {
+  self.values = snapshot.values
+  self.names = snapshot.names.copy()
 }
 
 /// 求值结果：值与运行时诊断。
@@ -389,44 +409,14 @@ pub fn eval_with_trace(stmts : Array[Stmt]) -> (ValueEnv, Array[String]) {
   (env, bindings)
 }
 
-fn call_result_type(name : String) -> String {
-  if builtin_result_category(name) == "element" {
-    "Unknown"
-  } else {
-    "Int"
-  }
-}
-
-/// 类型推断：返回表达式的静态类型名（兼容旧 API）。
+/// 类型推断：返回表达式的静态类型名（兼容旧 API，内部委托语义层）。
 pub fn infer_type(expr : Expr, env : ValueEnv) -> String {
-  match expr {
-    Num(_) => "Int"
-    BoolLit(_) => "Bool"
-    StringLit(_) => "String"
-    ArrayLit(_) => "Array"
-    Var(name) => {
-      match env.get(name) {
-        Some(v) => {
-          let struct_name = v.struct_name()
-          if struct_name.length() > 0 { struct_name } else { v.kind().name() }
-        }
-        None => "Unknown"
-      }
-    }
-    Binary(_, _, _) => "Int"
-    Compare(_, _, _) => "Bool"
-    If(_, then_e, _) => infer_type(then_e, env)
-    Call(name, _) => call_result_type(name)
-    StructLit(name, _) => name
-    FieldAccess(obj, field) => {
-      let obj_value = eval_value(obj, env)
-      match obj_value.field(field) {
-        Some(v) => {
-          let struct_name = obj_value.struct_name()
-          if struct_name.length() > 0 { struct_name } else { v.kind().name() }
-        }
-        None => "Unknown"
-      }
+  let bindings : Array[(String, String)] = []
+  for name in env.binding_names() {
+    match env.get(name) {
+      Some(value) => bindings.push((name, value.type_name()))
+      None => ()
     }
   }
+  semantic_type_of_expr(expr, bindings, FunctionTable::new())
 }

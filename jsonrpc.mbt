@@ -41,6 +41,7 @@ pub fn RpcError::internal_error(message : String) -> RpcError {
 pub enum RequestId {
   Num(Int)
   Str(String)
+  Null
   NoId
 }
 
@@ -54,7 +55,12 @@ pub fn RequestId::text(value : String) -> RequestId {
   Str(value)
 }
 
-/// 构造空请求 ID。
+/// 构造显式 null 请求 ID。
+pub fn RequestId::null() -> RequestId {
+  Null
+}
+
+/// 构造通知使用的无 ID。
 pub fn RequestId::no_id() -> RequestId {
   NoId
 }
@@ -64,16 +70,18 @@ pub fn RequestId::to_json(self : RequestId) -> Json {
   match self {
     Num(value) => Json::number(value.to_double())
     Str(value) => Json::string(value)
+    Null => Json::null()
     NoId => Json::null()
   }
 }
 
 /// 从 JSON 解析请求 ID。
-pub fn RequestId::from_json(value : Json) -> RequestId {
+pub fn RequestId::from_json(value : Json) -> RequestId? {
   match value {
-    Number(number, ..) => Num(number.to_int())
-    String(text) => Str(text)
-    _ => NoId
+    Number(number, ..) => Some(Num(number.to_int()))
+    String(text) => Some(Str(text))
+    Null => Some(Null)
+    _ => None
   }
 }
 
@@ -117,10 +125,9 @@ pub fn parse_request(text : String) -> Result[RpcRequest, RpcError] {
   }
   match obj.get("id") {
     Some(id_value) => {
-      let id = RequestId::from_json(id_value)
-      match id {
-        NoId => Ok(RpcRequest::notification(method_value, params))
-        _ => Ok(RpcRequest::new(id, method_value, params))
+      match RequestId::from_json(id_value) {
+        Some(id) => Ok(RpcRequest::new(id, method_value, params))
+        None => Err(RpcError::invalid_request("invalid 'id': expected number, string, or null"))
       }
     }
     None => Ok(RpcRequest::notification(method_value, params))

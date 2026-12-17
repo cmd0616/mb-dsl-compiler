@@ -1,6 +1,6 @@
 # Test Matrix
 
-Current test count: **128**, all passing.
+Current test count: **138**, all passing.
 
 | Layer | Main files | Coverage |
 |---|---|---|
@@ -12,7 +12,7 @@ Current test count: **128**, all passing.
 | Optimization | `compiler_test.mbt` | Constant folding, type-preserving folding, dead-binding elimination, custom pass configuration |
 | Formatting | `compiler_test.mbt` | Default/compact modes, string escapes, arrays, functions, type annotations |
 | Code generation | `compiler_test.mbt` | On-demand helpers, type annotations, array generation, builtin mappings |
-| Module system | `compiler_test.mbt` | `Program` parsing, module graph, duplicate/unknown import/cycle diagnostics, topological sorting, module names derived from paths, multi-file merge compilation, missing entry, cross-module visibility `E039`, exhaustive diagnostic-code catalog |
+| Module system | `compiler_test.mbt` | `Program` parsing, module graph, duplicate/unknown import/cycle diagnostics, topological sorting, module names derived from paths, multi-file merge compilation, entry-reachable dependency merging, duplicate symbol detection `E040`, dependency diagnostic file attribution, missing entry, cross-module visibility `E039`, exhaustive diagnostic-code catalog |
 | Type system | `compiler_test.mbt` | struct declaration/construction/field access, generic functions and type variable compatibility, call-site return-type specialization, user functions taking precedence over builtins, type annotations, error diagnostics, codegen, formatting, value rendering, REPL persistence |
 | LSP | `lsp_test.mbt`, `scripts/verify-lsp.sh` | JSON-RPC protocol, frame parsing, UTF-8 byte length, lifecycle, standard diagnostic ranges, document sync, hover, dynamic field completion, exact definition navigation, semantic tokens, signature help, code actions, request-id matching in a long-lived client session |
 | REPL | `compiler_test.mbt` | Session persistence, failure isolation, command parsing, type queries, result rendering, BOM compatibility, `repl` CLI arguments |

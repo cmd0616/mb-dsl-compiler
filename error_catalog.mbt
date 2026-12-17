@@ -43,6 +43,7 @@ pub enum DiagnosticCode {
   InvalidFieldAccess
   GenericSyntax
   InvisibleName
+  DuplicateSymbol
   Internal
 }
 
@@ -246,6 +247,11 @@ pub fn DiagnosticCode::invisible_name() -> DiagnosticCode {
   InvisibleName
 }
 
+/// 符号在多个模块中重复定义。
+pub fn DiagnosticCode::duplicate_symbol() -> DiagnosticCode {
+  DuplicateSymbol
+}
+
 /// 内部或未分类诊断。
 pub fn DiagnosticCode::internal() -> DiagnosticCode {
   Internal
@@ -263,7 +269,7 @@ pub fn DiagnosticCode::all() -> Array[DiagnosticCode] {
     UnmatchedBracket, ReturnAnnotationMismatch, InvalidPub, ExpectedModuleName,
     ExpectedImportName, DuplicateModule, UnknownImport, CircularImport, EntryNotFound,
     StructSyntax, UnknownStruct, UnknownField, InvalidFieldAccess, GenericSyntax,
-    InvisibleName, Internal,
+    InvisibleName, DuplicateSymbol, Internal,
   ]
 }
 
@@ -310,6 +316,7 @@ pub fn DiagnosticCode::text(self : DiagnosticCode) -> String {
     InvalidFieldAccess => "E037"
     GenericSyntax => "E038"
     InvisibleName => "E039"
+    DuplicateSymbol => "E040"
     Internal => "E999"
   }
 }
@@ -357,6 +364,7 @@ pub fn DiagnosticCode::code_name(self : DiagnosticCode) -> String {
     InvalidFieldAccess => "INVALID_FIELD_ACCESS"
     GenericSyntax => "GENERIC_SYNTAX"
     InvisibleName => "INVISIBLE_NAME"
+    DuplicateSymbol => "DUPLICATE_SYMBOL"
     Internal => "INTERNAL"
   }
 }
@@ -430,6 +438,7 @@ pub fn DiagnosticCode::description(self : DiagnosticCode) -> String {
     InvalidFieldAccess => "field access requires a struct value"
     GenericSyntax => "invalid generic type parameter syntax"
     InvisibleName => "cross-module reference requires importing the module and a pub declaration"
+    DuplicateSymbol => "symbol is defined in more than one reachable module"
     Internal => "unclassified diagnostic"
   }
 }
@@ -477,6 +486,7 @@ pub fn DiagnosticCode::from_text(text : String) -> DiagnosticCode {
     "E037" => InvalidFieldAccess
     "E038" => GenericSyntax
     "E039" => InvisibleName
+    "E040" => DuplicateSymbol
     "E999" => Internal
     _ => Internal
   }

@@ -15,12 +15,23 @@ pub fn SourceFile::new(path : String, source : String) -> SourceFile {
 pub struct ModuleUnit {
   name : String
   file : String
+  source : String
   program : Program
 }
 
-/// 创建编译单元。
+/// 创建编译单元（无源码文本，兼容旧 API）。
 pub fn ModuleUnit::new(name : String, file : String, program : Program) -> ModuleUnit {
-  { name: name, file: file, program: program }
+  ModuleUnit::with_source(name, file, "", program)
+}
+
+/// 创建带源码文本的编译单元。
+pub fn ModuleUnit::with_source(
+  name : String,
+  file : String,
+  source : String,
+  program : Program,
+) -> ModuleUnit {
+  { name: name, file: file, source: source, program: program }
 }
 
 /// 模块图：按依赖优先顺序排列的编译单元与构建诊断。
@@ -170,7 +181,7 @@ pub fn build_module_graph(sources : Array[SourceFile]) -> ModuleGraph {
       diagnostics.error_at(DiagnosticCode::duplicate_module().text(), "duplicate module name: " + name, 0, source.path)
       continue
     }
-    units.push(ModuleUnit::new(name, source.path, program))
+    units.push(ModuleUnit::with_source(name, source.path, source.source, program))
   }
 
   for unit in units {
@@ -369,24 +380,128 @@ pub fn check_module_visibility(graph : ModuleGraph) -> DiagnosticBag {
   diagnostics
 }
 
-/// 合并结果：单个 Program 与来源模块图。
+/// 源文件在合并虚拟源码中的字符范围。
+pub struct SourceFileRange {
+  file : String
+  start : Int
+  end : Int
+}
+
+/// 创建源文件范围记录。
+pub fn SourceFileRange::new(file : String, start : Int, end : Int) -> SourceFileRange {
+  { file: file, start: start, end: end }
+}
+
+/// 合并结果：单个 Program、来源模块图与源码位置映射。
 pub struct MergeResult {
   program : Program
   graph : ModuleGraph
+  source_map : SourceMap
+  file_ranges : Array[SourceFileRange]
 }
 
 /// 创建合并结果。
-pub fn MergeResult::new(program : Program, graph : ModuleGraph) -> MergeResult {
-  { program: program, graph: graph }
+pub fn MergeResult::new(
+  program : Program,
+  graph : ModuleGraph,
+  source_map : SourceMap,
+  file_ranges : Array[SourceFileRange],
+) -> MergeResult {
+  { program: program, graph: graph, source_map: source_map, file_ranges: file_ranges }
 }
 
-/// 按依赖优先顺序合并所有编译单元的语句。
+/// 根据字符偏移查找所属源文件；未找到时返回空字符串。
+pub fn MergeResult::file_for_position(self : MergeResult, position : Int) -> String {
+  for range in self.file_ranges {
+    if position >= range.start && position <= range.end {
+      return range.file
+    }
+  }
+  ""
+}
+
+/// 从入口模块出发收集可达编译单元，保持依赖优先顺序。
+fn reachable_units(graph : ModuleGraph, entry : String) -> Array[ModuleUnit] {
+  let reachable : Map[String, Bool] = Map([])
+  let worklist : Array[String] = [entry]
+  let mut i = 0
+  while i < worklist.length() {
+    let name = worklist[i]
+    i += 1
+    if reachable.get(name) == Some(true) {
+      continue
+    }
+    reachable[name] = true
+    match graph.find(name) {
+      Some(unit) => {
+        for import_name in unit.program.imports {
+          worklist.push(import_name)
+        }
+      }
+      None => ()
+    }
+  }
+  let result : Array[ModuleUnit] = []
+  for unit in graph.units {
+    if reachable.get(unit.name) == Some(true) {
+      result.push(unit)
+    }
+  }
+  result
+}
+
+/// 检测跨模块重复符号定义。
+fn check_duplicate_symbols(units : Array[ModuleUnit], diagnostics : DiagnosticBag) -> Unit {
+  let owners : Map[String, (String, String)] = Map([])
+  for unit in units {
+    for stmt in unit.program.stmts {
+      let name = declared_name(stmt)
+      if name.length() == 0 {
+        continue
+      }
+      match owners.get(name) {
+        Some(previous) => {
+          diagnostics.error_at(
+            DiagnosticCode::duplicate_symbol().text(),
+            "symbol '" + name + "' is defined in both module '" + previous.0 +
+            "' and module '" + unit.name + "'",
+            0,
+            unit.file,
+          )
+        }
+        None => {
+          owners[name] = (unit.name, unit.file)
+        }
+      }
+    }
+  }
+}
+
+/// 为合并后的语句构建源码位置映射与文件范围。
+fn build_source_map(units : Array[ModuleUnit]) -> (SourceMap, Array[SourceFileRange]) {
+  let all_starts : Array[Int] = []
+  let file_ranges : Array[SourceFileRange] = []
+  let mut cumulative = 0
+  for unit in units {
+    let starts = statement_starts(unit.source, false)
+    for pos in starts {
+      all_starts.push(cumulative + pos)
+    }
+    let source_len = unit.source.length()
+    file_ranges.push(SourceFileRange::new(unit.file, cumulative, cumulative + source_len))
+    cumulative += source_len + 1
+  }
+  (SourceMap::from_offsets(all_starts), file_ranges)
+}
+
+/// 按依赖优先顺序合并入口模块可达的编译单元。
 pub fn merge_program(graph : ModuleGraph, entry : String) -> MergeResult {
+  let units = reachable_units(graph, entry)
   let stmts : Array[Stmt] = []
   let exports : Array[String] = []
   let imports : Array[String] = []
   let mut found_entry = false
-  for unit in graph.units {
+  for unit in units {
     if unit.name == entry {
       found_entry = true
     }
@@ -407,6 +522,8 @@ pub fn merge_program(graph : ModuleGraph, entry : String) -> MergeResult {
   if !found_entry {
     graph.diagnostics.error(DiagnosticCode::entry_not_found().text(), "entry module not found: " + entry, 0)
   }
+  check_duplicate_symbols(units, graph.diagnostics)
+  let (source_map, file_ranges) = build_source_map(units)
   let program = Program::with_module(entry, imports, stmts, exports)
-  MergeResult::new(program, graph)
+  MergeResult::new(program, graph, source_map, file_ranges)
 }

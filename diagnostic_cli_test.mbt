@@ -132,6 +132,25 @@ test "CLI：编译配置映射" {
   assert_eq(@mb-dsl-compiler.config_of(c).do_check, true)
 }
 
+test "CLI：JSON 输出可被真实解析器读取" {
+  let req = @mb-dsl-compiler.CliRequest::new(
+    @mb-dsl-compiler.CliCommand::eval(), "\"a\\\\b\"", false, false,
+    @mb-dsl-compiler.OutputFormat::json(),
+  )
+  let json = @mb-dsl-compiler.render_result(req, @mb-dsl-compiler.compile(req.expression, @mb-dsl-compiler.config_of(req)))
+  let parsed = try @json.parse(json) catch {
+    err => fail("CLI JSON should be valid: " + err.to_string())
+  }
+  match parsed {
+    Object(map) => {
+      assert_eq(map.get("command") == Some(Json::string("eval")), true)
+      assert_eq(map.get("success") == Some(Json::boolean(true)), true)
+      assert_eq(map.get("code") is Some(_), true)
+    }
+    _ => fail("CLI JSON should be an object")
+  }
+}
+
 test "CLI：结果渲染" {
   let req = @mb-dsl-compiler.CliRequest::new(
     @mb-dsl-compiler.CliCommand::codegen(), "1 + 2", false, false,
